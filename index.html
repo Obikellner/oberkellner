@@ -619,6 +619,7 @@ function mehr(){
     <div class="gl">${nSt} Aufenthalte · ${INFOS.length} Hinweise (${nAl} Allergien) · ${NOTES.length} Notizen</div>
     <div class="row" style="margin-top:10px">
       <button class="btn sm pri" data-a="imp">Tischkarten einlesen</button>
+      <button class="btn sm" data-a="vorl">Vorlage kopieren</button>
       <button class="btn sm" data-a="exp">Backup speichern</button>
       <button class="btn sm" data-a="impx">Backup zurückspielen</button></div>
     <div class="gl" style="margin-top:8px">Backup = eine Datei mit allen Daten. „Speichern" legt sie aufs Telefon,
@@ -712,6 +713,13 @@ function sheet(){
         :`<div class="row"><button class="btn dang" data-a="ndel">Löschen</button><div class="spacer"></div>
           <button class="btn" data-a="close">Abbrechen</button><button class="btn pri" data-a="nsave">Speichern</button></div>`}</div></div>`;}
 
+  if(q.t==='vorl')return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
+     <h3>Vorlage für eine neue Unterhaltung</h3>
+     <div class="gl">Kopieren, in eine neue Unterhaltung einfügen, dann die Fotos der Tischkarten schicken.
+       Du bekommst den Text zurück, den du hier unter „Tischkarten einlesen" einfügst.</div>
+     <textarea id="bltx" rows="10" readonly>${esc(VORLAGE)}</textarea>
+     <div class="row"><button class="btn" data-a="close">Schließen</button><div class="spacer"></div>
+       <button class="btn pri" data-a="blcopy">Vorlage kopieren</button></div></div></div>`;
   if(q.t==='blatt')return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
      <h3>Tagesblatt ${dLong(S.day)}</h3>
      <textarea id="bltx" rows="14" readonly>${esc(q.txt)}</textarea>
@@ -845,12 +853,53 @@ function impSheet(){
      :'Alle Aufenthalte im Zeitraum der eingelesenen Karten werden vorher gelöscht.'}</div>
    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
      <button class="btn pri" id="impgo" data-a="impok">übernehmen</button></div></div></div>`;}
+
+/* Vorlage für eine neue Unterhaltung: Fotos der Tischkarten -> Import-Code */
+const VORLAGE=`Du bist mein Umwandler für Tischkarten. Ich schicke dir Fotos der Tischkarten.
+Du gibst mir nur den Import-Code zurück, den ich in meiner App unter
+Mehr > Tischkarten einlesen einfüge.
+
+AUSGABE
+- Nur ein Codeblock, sonst nichts. Keine Begrüßung, keine Erklärung.
+- Eine Zeile je Karte.
+- Danach höchstens eine kurze Liste der Karten, die du nicht lesen konntest.
+
+ZEILENFORMAT
+TISCH PERSONEN VON.-BIS. NAME
+- TISCH: Tischnummer. Zusammengelegte Tische mit +, z. B. 20+21
+- PERSONEN: Zahl
+- VON.-BIS.: Anreise und Abreise als TT.MM.-TT.MM., ohne Jahr. Pflicht.
+  Ohne Datum nimmt die App die Zeile nicht an.
+- NAME: Nachname wie auf der Karte, weglassen wenn keiner draufsteht.
+
+UMZUG AUF EINEN ANDEREN TISCH
+Am Zeilenende mit >:
+31 4 11.12.-18.12. Huber > 42 ab 14.12.
+Heißt: ab dem Abendessen am 14.12. sitzen sie an Tisch 42,
+das Frühstück am 14.12. noch an Tisch 31.
+Mehrere Umzüge: mehrere "> TISCH ab DATUM" hintereinander.
+
+BEISPIELE
+50 4 12.12.-19.12. Mayer
+20+21 7 12.12.-19.12. Fam. Huber
+51 2 12.12.-15.12.
+31 4 11.12.-18.12. Gruber > 42 ab 13.12.
+
+REGELN
+- Lies nur, was auf der Karte steht. Nichts dazuerfinden, nichts schätzen.
+  Was unleserlich ist, kommt in die Liste am Ende.
+- Rate nie ein Datum. Fehlt die Anreise, frag mich einmal danach
+  und schreib sie dann in alle betroffenen Zeilen.
+- Zimmernummer nicht mit Tischnummer verwechseln: die Tischnummer steht groß auf der Karte.
+- Stehen auf einer Karte Allergien, Geburtstage oder Wünsche:
+  nicht in den Code schreiben, sondern danach als eigene Liste "Tisch - was".`;
 /* ===== Tippen ===== */
 document.addEventListener('click',e=>{
   const st=e.target.closest('[data-stop]');
   const b=e.target.closest('[data-a]');
   if(!b){return;}
-  if(b.dataset.a==='close'&&st&&b!==st.parentElement&&!b.closest('.sh'))return;
+  /* Klick im Blatt selbst: der Treffer darf nicht der Hintergrund sein */
+  if(st&&b.contains(st))return;
   const a=b.dataset.a,v=b.dataset.v,n=+(b.dataset.n||0);
   act(a,v,n);},false);
 
@@ -908,7 +957,7 @@ function act(a,v,n){
   case'back':S.view='tische';S.tbl=null;break;
   case'tbl':S.tbl=+v;S.view='tisch';break;
   case'nzc':S.nz=v;break;
-  case'close':S.sheet=null;break;
+  case'close':if(S.cal)S.cal=null;else if(S.imp)S.imp=null;else S.sheet=null;break;
 
   case'pax':{const no=+v;let s=stayAt(no,S.day);
     if(!s&&n>0){const a0=S.view==='woche'?S.wk:satOf(S.day),b0=addD(a0,7);
@@ -968,6 +1017,7 @@ function act(a,v,n){
   case'ndelno':S.sheet.del=false;break;
   case'ndelok':{const i=NOTES.findIndex(y=>y.id===S.sheet.id);if(i>=0)NOTES.splice(i,1);S.sheet=null;save();toast('Gelöscht');return;}
 
+  case'vorl':S.sheet={t:'vorl',txt:VORLAGE};break;
   case'blatt':S.sheet={t:'blatt',txt:blattText(S.day)};break;
   case'blcopy':{const t=document.getElementById('bltx');
     try{t.select();document.execCommand('copy');}catch(e){}
