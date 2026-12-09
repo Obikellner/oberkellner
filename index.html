@@ -786,6 +786,8 @@ function parseDM(t,ref){const m=/^(\d{1,2})\.(\d{1,2})\.?$/.exec(t);if(!m)return
   if((d-r)/864e5<-120)d=new Date(y+1,+m[2]-1,+m[1]);
   if((d-r)/864e5>300)d=new Date(y-1,+m[2]-1,+m[1]);
   return iso(d);}
+/* "R6" (Restaurant 6), "Z61", "T42" – Buchstaben davor werden abgeschnitten */
+const tno=t=>{const n=+String(t).replace(/[^0-9]/g,'');return TBL.some(x=>x.no===n)?n:0;};
 function parseCards(txt){
   const ok=[],bad=[];const sat=TODAY();
   (txt||'').split(/\r?\n/).forEach(raw=>{
@@ -795,12 +797,12 @@ function parseCards(txt){
     const movs=[];let mbad=false;
     parts.slice(1).forEach(seg=>{
       const w=seg.trim().replace(/\bab\b/i,' ').split(/\s+/).filter(Boolean);
-      const ns=(w[0]||'').split('+').map(x=>+x).filter(x=>x&&TBL.some(t=>t.no===x));
+      const ns=(w[0]||'').split('+').map(tno).filter(Boolean);
       const dd=parseDM((w[1]||'').replace(/[^0-9.]/g,''),sat);
       if(ns.length&&dd)movs.push({nos:ns,day:dd});else mbad=true;});
     if(mbad){bad.push(raw.trim());return;}
     const p=line.split(/\s+/);
-    const nos=(p[0]||'').split('+').map(x=>+x).filter(x=>x&&TBL.some(t=>t.no===x));
+    const nos=(p[0]||'').split('+').map(tno).filter(Boolean);
     const pax=+p[1];
     if(!nos.length||!(pax>0)){bad.push(line);return;}
     let from=null,to=null,rest=p.slice(2);
@@ -866,7 +868,8 @@ AUSGABE
 
 ZEILENFORMAT
 TISCH PERSONEN VON.-BIS. NAME
-- TISCH: Tischnummer. Zusammengelegte Tische mit +, z. B. 20+21
+- TISCH: nur die Tischnummer, ohne Buchstaben. Steht auf der Karte "R6" oder "Tisch 6",
+  schreib 6. Zusammengelegte Tische mit +, z. B. 20+21
 - PERSONEN: Zahl
 - VON.-BIS.: Anreise und Abreise als TT.MM.-TT.MM., ohne Jahr. Pflicht.
   Ohne Datum nimmt die App die Zeile nicht an.
