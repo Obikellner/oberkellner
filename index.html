@@ -39,7 +39,6 @@ h1,h2,h3{margin:0}
 .gl{color:var(--muted);font-size:13px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .spacer{flex:1}
-<style>
 /* Datumsleiste */
 .dstrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 10px;padding:0 12px}
 .dstrip::-webkit-scrollbar{display:none}
@@ -378,6 +377,7 @@ function render(){
   if(!x){x=document.createElement('div');x.id='shell';document.body.appendChild(x);}
   x.innerHTML=nav()+(v==='tisch'||v==='mehr'?'':`<button class="fab" data-a="add" aria-label="Hinzufügen">+</button>`)
     +sheet()+(S.cal?calSheet():'')+(S.imp?impSheet():'')+(S.toast?`<div class="toast">${esc(S.toast)}</div>`:'')+(S.off?`<div class="st">${esc(S.off)}</div>`:'');
+  if(S.imp)impRefresh();
   if(S.toast){clearTimeout(rTimer);rTimer=setTimeout(()=>{S.toast='';render();},2200);}}
 const toast=t=>{S.toast=t;render();};
 
@@ -385,7 +385,7 @@ const toast=t=>{S.toast=t;render();};
 document.addEventListener('input',e=>{
   const t=e.target,f=t.dataset.f;
   if(f&&t.dataset.v){const s=STAYS.find(x=>x.id===t.dataset.v);if(s){s[f]=t.value;if(f!=='name')fixStay(s);save();}return;}
-  if(t.id==='imptx'&&S.imp){S.imp.txt=t.value;clearTimeout(window.__it);window.__it=setTimeout(render,500);return;}
+  if(t.id==='imptx'&&S.imp){S.imp.txt=t.value;clearTimeout(window.__it);window.__it=setTimeout(impRefresh,350);return;}
   if(t.id==='qtxt'&&S.sheet)S.sheet.txt=t.value;
   if(t.id==='qwho'&&S.sheet)S.sheet.who=t.value;
   if(t.id==='qday'&&S.sheet)S.sheet.day=t.value;
@@ -405,7 +405,7 @@ function dayStrip(){
 
 function heute(){
   const d=S.day,t=TODAY();
-  const ar=arrAt(d),dp=depAt(d),here=staysAt(d);
+  const ar=arrAt(d).filter(s=>!prevSeg(s)),dp=depAt(d).filter(s=>!nextSeg(s)),here=staysAt(d);
   const al=infAt(d,['al']),un=infAt(d,['un']),an=infAt(d,['an']),wu=infAt(d,['wu']);
   const au=infAt(d,['au']),no=infAt(d,['no']);
   const sv=infAt(d,['ab','kr','ex']),lp=infAt(d,['lp']),mv=movesAt(d);
@@ -488,11 +488,15 @@ function woche(){
     <span class="gl">Anreise und Abreise stehen auf ${dShort(a)} – ${dShort(b)}; ändere nur, was abweicht.</span></div>`);
   H.push('<div class="wk">');
   ROOMS.forEach(([room,nos])=>{
-    const vis=S.wkOnly?nos.filter(no=>inWk.some(x=>x.no===no)):nos;
+    const vis=S.wkOnly?nos.filter(no=>inWk.some(x=>hasNo(x,no))):nos;
     if(!vis.length)return;
     H.push(`<div class="stube">${room}</div>`);
     vis.forEach(no=>{
       const s=inWk.find(x=>x.no===no);
+      const m=!s&&inWk.find(x=>hasNo(x,no));
+      if(m){H.push(`<div class="wrow min">
+         <span class="tno">${no}</span><div class="gl">zusammen mit Tisch ${m.no}</div>
+         <button class="btn sm" data-a="tbl" data-v="${m.no}">›</button></div>`);return;}
       if(!s){H.push(`<div class="wrow min">
          <span class="tno">${no}</span><div class="gl">frei</div>
          <button class="plus" data-a="pax" data-v="${no}" data-n="1">+</button></div>`);return;}
@@ -578,7 +582,7 @@ function notizen(){
   H.push(`<div class="card"><textarea id="nztx" rows="2" placeholder="${c==='auf'?'Was ist zu tun?':c==='dp'?'Tausch, frei, Wunsch …':'Was soll ich mir merken?'}"
      style="width:100%;padding:11px;border:1px solid var(--line);border-radius:11px;background:var(--surface);font-size:16px;resize:vertical"></textarea>
     <div class="row" style="margin-top:8px">
-      <button class="btn sm${S.nzd?' pri':''}" data-a="nzdate">${S.nzd?dLong(S.nzd):'Datum wählen'}</button>
+      <button class="btn sm${S.nzd?' pri':''}" data-a="nzdate">${S.nzd?(S.nzd2?dShort(S.nzd)+' – '+dLong(S.nzd2):dLong(S.nzd)):'Datum wählen'}</button>
       ${S.nzd?`<button class="btn sm" data-a="nzdclr">ohne Datum</button>`:''}
       <div class="spacer"></div><button class="btn pri" data-a="nzadd">Hinzufügen</button></div></div>`);
   const sm=S.nsel&&S.nsel.length;
@@ -592,7 +596,7 @@ function notizen(){
         :c==='auf'?`<button class="ck" data-a="nztog" data-v="${x.id}" style="${x.done?'background:var(--au);border-color:var(--au);color:#fff':''}">✓</button>`:''}
       <button class="ib" data-a="${S.nsel?'nsel':'nzopen'}" data-v="${x.id}">
         <div class="it"${x.done?' style="text-decoration:line-through;opacity:.55"':''}>${esc(x.txt)}</div>
-        ${x.d?`<div class="im${fael(x)?' due':''}">${dNice(x.d)}${fael(x)?' · fällig':''}</div>`:''}</button>
+        ${x.d?`<div class="im${fael(x)?' due':''}">${x.d2?dShort(x.d)+' – '+dLong(x.d2):dNice(x.d)}${fael(x)?' · fällig':''}</div>`:''}</button>
       ${S.nsel?'':`<button class="btn sm" data-a="nzopen" data-v="${x.id}">✎</button>`}</div></div>`;}).join('')
    :`<div class="card"><div class="empty">Noch nichts eingetragen.</div></div>`);
   if(r.length&&!S.nsel)H.push(`<button class="btn wide" data-a="nselon" style="margin-top:6px">Mehrere auswählen</button>`);
@@ -615,8 +619,10 @@ function mehr(){
     <div class="gl">${nSt} Aufenthalte · ${INFOS.length} Hinweise (${nAl} Allergien) · ${NOTES.length} Notizen</div>
     <div class="row" style="margin-top:10px">
       <button class="btn sm pri" data-a="imp">Tischkarten einlesen</button>
-      <button class="btn sm" data-a="exp">Sicherung laden</button>
-      <button class="btn sm" data-a="impx">Sicherung einspielen</button></div></div>`);
+      <button class="btn sm" data-a="exp">Backup speichern</button>
+      <button class="btn sm" data-a="impx">Backup zurückspielen</button></div>
+    <div class="gl" style="margin-top:8px">Backup = eine Datei mit allen Daten. „Speichern" legt sie aufs Telefon,
+      „zurückspielen" ersetzt damit alles in der App.</div></div>`);
   H.push(`<div class="card"><h2>Aufräumen</h2>
     <div class="gl">Aufenthalte, die vor mehr als vier Wochen zu Ende waren, samt ihrer Hinweise entfernen.</div>
     <button class="btn sm dang" data-a="purge" style="margin-top:10px">Alte Wochen entfernen</button></div>`);
@@ -698,19 +704,14 @@ function sheet(){
     const n=NOTES.find(x=>x.id===q.id);if(!n)return'';
     return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
       <h3>Notiz</h3><textarea id="ntxt">${esc(n.txt)}</textarea>
-      <input id="nday" type="date" value="${n.d||''}">
+      <div class="row"><button class="btn sm${n.d?' pri':''}" data-a="ndate" data-v="${n.id}">${
+        n.d?(n.d2?dShort(n.d)+' – '+dLong(n.d2):dLong(n.d)):'Datum wählen'}</button>
+        ${n.d?`<button class="btn sm" data-a="ndclr" data-v="${n.id}">ohne Datum</button>`:''}</div>
       ${q.del?`<div class="row"><b style="color:var(--al)">Wirklich löschen?</b><div class="spacer"></div>
           <button class="btn dang" data-a="ndelok">Ja, löschen</button><button class="btn" data-a="ndelno">Nein</button></div>`
         :`<div class="row"><button class="btn dang" data-a="ndel">Löschen</button><div class="spacer"></div>
           <button class="btn" data-a="close">Abbrechen</button><button class="btn pri" data-a="nsave">Speichern</button></div>`}</div></div>`;}
 
-  if(q.t==='nzd'){const t=TODAY();
-    return `<div class="ov" data-a="close"><div class="sh" data-stop="1"><h3>Datum</h3>
-      <div class="pick">${[[t,'heute'],[addD(t,1),'morgen'],[addD(t,2),dLong(addD(t,2))],[addD(t,3),dLong(addD(t,3))]]
-        .map(([d,l])=>`<button data-a="nzdpick" data-v="${d}">${l}<div class="gl">${dShort(d)}</div></button>`).join('')}</div>
-      <input type="date" id="nzdi" value="${S.nzd||t}">
-      <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
-        <button class="btn pri" data-a="nzdok">Übernehmen</button></div></div></div>`;}
   if(q.t==='blatt')return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
      <h3>Tagesblatt ${dLong(S.day)}</h3>
      <textarea id="bltx" rows="14" readonly>${esc(q.txt)}</textarea>
@@ -720,7 +721,7 @@ function sheet(){
 
 /* Tagesblatt als Text fürs Weitergeben */
 function blattText(d){
-  const L=[],ar=arrAt(d),dp=depAt(d),here=staysAt(d);
+  const L=[],ar=arrAt(d).filter(s=>!prevSeg(s)),dp=depAt(d).filter(s=>!nextSeg(s)),here=staysAt(d);
   L.push('Tagesblatt '+dLong(d));
   L.push(here.length+' Tische · '+here.reduce((a,s)=>a+(+s.pax||0),0)+' Gäste');
   const sec=(t,r,f)=>{if(!r.length)return;L.push('');L.push(t.toUpperCase());r.forEach(x=>L.push('  '+f(x)));};
@@ -745,7 +746,7 @@ function calSheet(){
   const days=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
   const cells=[];for(let i=0;i<start;i++)cells.push(null);
   for(let i=1;i<=days;i++)cells.push(iso(new Date(m.getFullYear(),m.getMonth(),i)));
-  const a=q.from,b=q.to,t=TODAY();
+  const a=q.from,b=q.to,t=TODAY(),one=q.mode==='one';
   const MON=['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
   const body=cells.map(c=>{if(!c)return '<span></span>';
     const inR=a&&b&&c>a&&c<b, isA=c===a, isB=c===b;
@@ -756,10 +757,14 @@ function calSheet(){
       <b>${MON[m.getMonth()]} ${m.getFullYear()}</b>
       <button class="btn sm" data-a="calmon" data-v="1">›</button></div>
     <div class="cal">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span class="cw">${w}</span>`).join('')}${body}</div>
-    <div class="gl">${a&&b?`<b style="color:var(--accent)">${dLong(a)} → ${dLong(b)}</b> · ${Math.round((pd(b)-pd(a))/864e5)} Nächte`
-      :a?`Anreise ${dLong(a)} – jetzt die Abreise antippen`:'Anreise antippen'}</div>
-    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
-      <button class="btn pri" data-a="calok" ${a&&b?'':'disabled'}>Übernehmen</button></div></div></div>`;}
+    <div class="gl">${one?(a?`<b style="color:var(--accent)">${dLong(a)}</b>`:'Tag antippen')
+      :a&&b?`<b style="color:var(--accent)">${dLong(a)} → ${dLong(b)}</b> · ${Math.round((pd(b)-pd(a))/864e5)} ${q.mode==='note'?'Tage':'Nächte'}`
+      :a?`${q.mode==='note'?'Von':'Anreise'} ${dLong(a)} – ${q.mode==='note'?'Enddatum antippen oder gleich übernehmen':'jetzt die Abreise antippen'}`
+      :`${q.mode==='note'?'Tag antippen':'Anreise antippen'}`}</div>
+    <div class="row">${q.mode==='one'||q.mode==='note'?`<button class="btn sm" data-a="calpick" data-v="${t}">heute</button>
+      <button class="btn sm" data-a="calpick" data-v="${addD(t,1)}">morgen</button>`:''}
+      <button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
+      <button class="btn pri" data-a="calok" ${a&&(b||one||q.mode==='note')?'':'disabled'}>Übernehmen</button></div></div></div>`;}
 /* ===== Tischkarten einlesen =====
    Eine Zeile je Karte:  Tisch(e)  Personen  Zeitraum  [Name]
      50 4 Sa-Sa
@@ -798,7 +803,9 @@ function parseCards(txt,sat){
     else{const m=/^([0-9.]+)\s*[-–]\s*([0-9.]+|sa)$/i.exec(p[2]||'');
       if(m){from=parseDM(m[1],sat);to=/^sa$/i.test(m[2])?(from?nextSat(from):null):parseDM(m[2],sat);rest=p.slice(3);}
       else{const a=parseDM(p[2]||'',sat),b=parseDM(p[3]||'',sat);
-        if(a&&b){from=a;to=b;rest=p.slice(4);}else if(a){from=a;to=nextSat(a);rest=p.slice(3);}}}
+        if(a&&b){from=a;to=b;rest=p.slice(4);}
+        else if(a){from=a;to=nextSat(a);rest=p.slice(3);}
+        else{from=sat;to=addD(sat,7);rest=p.slice(2);}}}   /* kein Zeitraum: alles ab hier ist der Name */
     if(!from||!to||to<=from){bad.push(line);return;}
     const name=rest.join(' ').trim();
     const legs=[];let cur=from;
@@ -811,29 +818,42 @@ function parseCards(txt,sat){
     ok.push({nos,pax,from,to,name,legs});});
   return{ok,bad};}
 
-function impSheet(){
+function impPv(){
   const q=S.imp;if(!q)return'';
-  const sat=S.wk;const r=parseCards(q.txt,sat);
+  const r=parseCards(q.txt,q.base||addD(TODAY(),1));
   const mk=x=>`${x.legs.map(l=>l.nos.join(' + ')+' '+dShort(l.from)+'–'+dShort(l.to)).join('  →  ')} · ${x.pax} Gäste${x.name?' · '+esc(x.name):''}`;
-  return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
-   <h3>Tischkarten einlesen</h3>
-   <div class="calh"><button class="btn sm" data-a="wk" data-v="${addD(sat,-7)}">‹</button>
-     <b>Woche ${dShort(sat)} – ${dShort(addD(sat,7))}</b>
-     <button class="btn sm" data-a="wk" data-v="${addD(sat,7)}">›</button></div>
-   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen [Zeitraum] [Name]</b>.
-     Ohne Zeitraum gilt Samstag bis Samstag. Beispiele:
-     <code>50 4</code> · <code>20+21 7 Huber</code> · <code>51 2 12.12.-15.12.</code> · <code>30 3 11.12.-Sa</code><br>Umzug: <code>31 4 Sa-Sa Huber &gt; 42 ab 14.12.</code>
-     – ab dem Abendessen dieses Tages, Frühstück noch am alten Tisch.</div>
-   <textarea id="imptx" rows="8" placeholder="50 4 Sa-Sa&#10;20+21 7 Sa-Sa Fam. Huber">${esc(q.txt||'')}</textarea>
-   ${r.ok.length?`<div class="card" style="margin:0"><h2>${r.ok.length} Karten erkannt</h2>
+  return `${r.ok.length?`<div class="card" style="margin:0"><h2>${r.ok.length} Karten erkannt</h2>
      ${r.ok.slice(0,12).map(x=>`<div class="gl" style="padding:3px 0;color:var(--ink)">${mk(x)}</div>`).join('')}
      ${r.ok.length>12?`<div class="gl">… und ${r.ok.length-12} weitere</div>`:''}</div>`:''}
    ${r.bad.length?`<div class="card" style="margin:0;border-color:var(--al)"><h2 style="color:var(--al)">${r.bad.length} Zeilen unklar</h2>
-     ${r.bad.slice(0,8).map(l=>`<div class="gl">${esc(l)}</div>`).join('')}</div>`:''}
+     ${r.bad.slice(0,8).map(l=>`<div class="gl">${esc(l)}</div>`).join('')}</div>`:''}`;}
+
+function impRefresh(){
+  const pv=document.getElementById('imppv');if(!pv)return;
+  pv.innerHTML=impPv();
+  const b=document.getElementById('impgo');
+  if(b){const n=parseCards(S.imp.txt,S.imp.base||addD(TODAY(),1)).ok.length;
+    b.textContent=n+' übernehmen';b.disabled=!n;}}
+
+function impSheet(){
+  const q=S.imp;if(!q)return'';
+  const base=q.base||addD(TODAY(),1),t=TODAY();
+  return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
+   <h3>Tischkarten einlesen</h3>
+   <div class="row"><span class="gl">Anreise, wenn in der Zeile kein Datum steht:</span></div>
+   <div class="row"><button class="btn sm${base===addD(t,1)?' pri':''}" data-a="impbase" data-v="${addD(t,1)}">morgen</button>
+     <button class="btn sm${base===t?' pri':''}" data-a="impbase" data-v="${t}">heute</button>
+     <button class="btn sm${base!==t&&base!==addD(t,1)?' pri':''}" data-a="impcal">${dLong(base)}</button></div>
+   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen [Zeitraum] [Name]</b>. Beispiele:
+     <code>50 4</code> · <code>20+21 7 Huber</code> · <code>51 2 12.12.-15.12.</code> · <code>30 3 11.12.-Sa</code><br>
+     Umzug: <code>31 4 12.12.-19.12. Huber &gt; 42 ab 14.12.</code> – ab dem Abendessen, Frühstück noch am alten Tisch.</div>
+   <textarea id="imptx" rows="8" placeholder="50 4&#10;20+21 7 Fam. Huber">${esc(q.txt||'')}</textarea>
+   <div id="imppv">${impPv()}</div>
    <div class="seg2"><button class="${q.mode!=='add'?'on':''}" data-a="impmode" data-v="rep">Woche ersetzen</button>
      <button class="${q.mode==='add'?'on':''}" data-a="impmode" data-v="add">dazu</button></div>
+   <div class="gl">„Woche ersetzen" löscht erst alle Aufenthalte von ${dShort(base)} bis ${dShort(addD(base,7))}</div>
    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
-     <button class="btn pri" data-a="impok" ${r.ok.length?'':'disabled'}>${r.ok.length} übernehmen</button></div></div></div>`;}
+     <button class="btn pri" id="impgo" data-a="impok">0 übernehmen</button></div></div></div>`;}
 /* ===== Tippen ===== */
 document.addEventListener('click',e=>{
   const st=e.target.closest('[data-stop]');
@@ -858,17 +878,22 @@ function act(a,v,n){
   case'cal':{const st=STAYS.find(x=>x.id===v);if(!st)break;
     S.cal={id:v,from:st.from,to:st.to,mon:st.from.slice(0,7),step:0};break;}
   case'calmon':{const q=S.cal;const d=pd(q.mon+'-01');d.setMonth(d.getMonth()+ +v);q.mon=iso(d).slice(0,7);break;}
-  case'calpick':{const q=S.cal;
+  case'calpick':{const q=S.cal;q.mon=v.slice(0,7);
+    if(q.mode==='one'){q.from=v;q.to=null;break;}
     if(q.step===0||!q.from){q.from=v;q.to=null;q.step=1;}
     else if(v<=q.from){q.from=v;q.to=null;q.step=1;}
     else {q.to=v;q.step=0;}break;}
-  case'calok':{const q=S.cal,st=STAYS.find(x=>x.id===q.id);
+  case'calok':{const q=S.cal;
+    if(q.mode==='one'){S.imp=S.imp||{txt:'',mode:'rep'};S.imp.base=q.from;S.cal=null;break;}
+    if(q.mode==='note'){const d1=q.from||'',d2=(q.to&&q.to!==q.from)?q.to:'';
+      if(q.nid){const n=NOTES.find(x=>x.id===q.nid);if(n){n.d=d1;n.d2=d2;}save();}
+      else{S.nzd=d1;S.nzd2=d2;}S.cal=null;break;}
+    const st=STAYS.find(x=>x.id===q.id);
     if(st&&q.from&&q.to){st.from=q.from;st.to=q.to;}S.cal=null;save();toast('Zeitraum gespeichert');return;}
   /* Notizblock */
-  case'nzdate':S.cal=null;S.nzdp=true;S.sheet={t:'nzd'};break;
-  case'nzdpick':S.nzd=v;S.sheet=null;break;
-  case'nzdok':{const e=document.getElementById('nzdi');S.nzd=e?e.value:'';S.sheet=null;break;}
-  case'nzdclr':S.nzd='';break;
+  case'nzdate':S.sheet=null;S.cal={mode:'note',from:S.nzd||TODAY(),to:S.nzd2||null,
+    mon:(S.nzd||TODAY()).slice(0,7),step:S.nzd?1:0};break;
+  case'nzdclr':S.nzd='';S.nzd2='';break;
   case'nselon':S.nsel=[];break;
   case'nselx':S.nsel=null;break;
   case'nsel':{const i=S.nsel.indexOf(v);if(i<0)S.nsel.push(v);else S.nsel.splice(i,1);break;}
@@ -876,11 +901,14 @@ function act(a,v,n){
     const n=(S.nsel||[]).length;S.nsel=null;save();toast(n+' gelöscht');return;}
   /* Farben */
   /* Tischkarten */
-  case'imp':S.imp={txt:'',mode:'rep'};break;
+  case'imp':S.imp={txt:'',mode:'rep',base:addD(TODAY(),1)};break;
+  case'impbase':S.imp.base=v;break;
+  case'impcal':S.cal={mode:'one',from:S.imp.base||addD(TODAY(),1),to:null,
+    mon:(S.imp.base||TODAY()).slice(0,7),step:0};break;
   case'impmode':S.imp.mode=v;break;
-  case'impok':{const q=S.imp,sat=S.wk,r=parseCards(q.txt,sat);
+  case'impok':{const q=S.imp,sat=q.base||addD(TODAY(),1),r=parseCards(q.txt,sat);
     if(q.mode!=='add'){for(let i=STAYS.length-1;i>=0;i--){const st=STAYS[i];
-      if(st.from<addD(sat,7)&&st.to>sat)STAYS.splice(i,1);}}
+      if(st.from<addD(sat,7)&&st.to>=sat)STAYS.splice(i,1);}}
     r.ok.forEach(x=>{const g=x.legs.length>1?uid('g'):undefined;
       x.legs.forEach(l=>STAYS.push({id:uid('s'),no:l.nos[0],from:l.from,to:l.to,pax:x.pax,name:x.name||'',
         with:l.nos.length>1?l.nos.slice(1):undefined,grp:g}));});
@@ -936,12 +964,15 @@ function act(a,v,n){
   case'autog':{const i=INFOS.find(x=>x.id===v);if(i)i.done=!i.done;break;}
 
   case'nzadd':{const t=(document.getElementById('nztx')||{}).value||'';if(!t.trim()){toast('Text fehlt');return;}
-    NOTES.push({id:uid('n'),cat:S.nz,txt:t.trim(),d:S.nzd||'',done:false,at:Date.now()});
-    S.nzd='';save();toast('Notiz gespeichert');return;}
+    NOTES.push({id:uid('n'),cat:S.nz,txt:t.trim(),d:S.nzd||'',d2:S.nzd2||'',done:false,at:Date.now()});
+    S.nzd='';S.nzd2='';save();toast('Notiz gespeichert');return;}
   case'nztog':{const x=NOTES.find(y=>y.id===v);if(x)x.done=!x.done;break;}
   case'nzopen':S.sheet={t:'note',id:v,del:false};break;
+  case'ndate':{const n=NOTES.find(x=>x.id===v);if(!n)break;
+    S.cal={mode:'note',nid:v,from:n.d||TODAY(),to:n.d2||null,mon:(n.d||TODAY()).slice(0,7),step:n.d?1:0};break;}
+  case'ndclr':{const n=NOTES.find(x=>x.id===v);if(n){n.d='';n.d2='';}save();break;}
   case'nsave':{const x=NOTES.find(y=>y.id===S.sheet.id);if(x){const t=(document.getElementById('ntxt')||{}).value;
-      if(t&&t.trim())x.txt=t.trim();x.d=(document.getElementById('nday')||{}).value||'';}
+      if(t&&t.trim())x.txt=t.trim();}
     S.sheet=null;save();toast('Gespeichert');return;}
   case'ndel':S.sheet.del=true;break;
   case'ndelno':S.sheet.del=false;break;
