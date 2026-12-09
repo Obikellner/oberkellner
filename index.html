@@ -853,6 +853,8 @@ function impSheet(){
      <button class="${q.mode==='add'?'on':''}" data-a="impmode" data-v="add">dazu</button></div>
    <div class="gl">${q.mode==='add'?'Bestehende Aufenthalte bleiben stehen.'
      :'Alle Aufenthalte im Zeitraum der eingelesenen Karten werden vorher gelöscht.'}</div>
+   <div class="row"><button class="btn sm" data-a="imppaste">aus Zwischenablage</button>
+     ${q.txt?`<button class="btn sm" data-a="impclr">leeren</button>`:''}</div>
    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
      <button class="btn pri" id="impgo" data-a="impok">übernehmen</button></div></div></div>`;}
 
@@ -887,6 +889,15 @@ BEISPIELE
 20+21 7 12.12.-19.12. Fam. Huber
 51 2 12.12.-15.12.
 31 4 11.12.-18.12. Gruber > 42 ab 13.12.
+
+ZUSÄTZLICH ZUM CODEBLOCK
+Gib mir danach eine zweite Zeile: einen Link, mit dem ich alles mit einem Tipp
+in die App lade. Dafür hängst du die Zeilen, mit Semikolon statt Zeilenumbruch
+verbunden, an diese Adresse an:
+https://obikellner.github.io/oberkellner/#imp=
+Beispiel:
+https://obikellner.github.io/oberkellner/#imp=50 4 12.12.-19.12. Mayer;20+21 7 12.12.-19.12. Fam. Huber
+Schreib den Link als anklickbaren Link, nicht in einen Codeblock.
 
 REGELN
 - Lies nur, was auf der Karte steht. Nichts dazuerfinden, nichts schätzen.
@@ -944,6 +955,10 @@ function act(a,v,n){
   /* Tischkarten */
   case'imp':S.imp={txt:'',mode:'rep'};break;
   case'impmode':S.imp.mode=v;break;
+  case'impclr':S.imp.txt='';break;
+  case'imppaste':{if(!navigator.clipboard||!navigator.clipboard.readText){toast('Geht auf diesem Gerät nicht');return;}
+    navigator.clipboard.readText().then(t=>{S.imp.txt=(t||'').trim();render();})
+      .catch(()=>toast('Zwischenablage nicht freigegeben'));return;}
   case'impok':{const q=S.imp,r=parseCards(q.txt);
     if(!r.ok.length){toast('Keine Zeile mit Datum gefunden');return;}
     let a=r.ok[0].from,b=r.ok[0].to;
@@ -1113,8 +1128,15 @@ function loginBox(msg,busy){
   o.querySelector('#lgo').onclick=go;
   o.querySelector('#lp').onkeydown=e=>{if(e.key==='Enter')go();};}
 
+function linkImport(){
+  const h=location.hash||'';const m=/^#imp=([\s\S]*)$/.exec(h);if(!m)return;
+  let t=m[1];try{t=decodeURIComponent(t);}catch(e){}
+  t=t.replace(/;/g,'\n').trim();
+  history.replaceState(null,'',location.pathname+location.search);
+  if(t)S.imp={txt:t,mode:'rep'};}
+
 async function start(){
-  lload();render();
+  lload();linkImport();render();
   let mk=null;
   try{const c=window.claude&&window.claude.use?await window.claude.use('db'):null;
     if(c)mk=k=>({sub(cb,err){c.doc('v2/'+k).onSnapshot(s=>{if(!(s.metadata&&s.metadata.fromCache))cb(s.exists?s.data():null);},err);},
