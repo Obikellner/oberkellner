@@ -746,7 +746,7 @@ function calSheet(){
   const days=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
   const cells=[];for(let i=0;i<start;i++)cells.push(null);
   for(let i=1;i<=days;i++)cells.push(iso(new Date(m.getFullYear(),m.getMonth(),i)));
-  const a=q.from,b=q.to,t=TODAY(),one=q.mode==='one';
+  const a=q.from,b=q.to,t=TODAY();
   const MON=['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
   const body=cells.map(c=>{if(!c)return '<span></span>';
     const inR=a&&b&&c>a&&c<b, isA=c===a, isB=c===b;
@@ -757,31 +757,29 @@ function calSheet(){
       <b>${MON[m.getMonth()]} ${m.getFullYear()}</b>
       <button class="btn sm" data-a="calmon" data-v="1">›</button></div>
     <div class="cal">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span class="cw">${w}</span>`).join('')}${body}</div>
-    <div class="gl">${one?(a?`<b style="color:var(--accent)">${dLong(a)}</b>`:'Tag antippen')
-      :a&&b?`<b style="color:var(--accent)">${dLong(a)} → ${dLong(b)}</b> · ${Math.round((pd(b)-pd(a))/864e5)} ${q.mode==='note'?'Tage':'Nächte'}`
+    <div class="gl">${a&&b?`<b style="color:var(--accent)">${dLong(a)} → ${dLong(b)}</b> · ${Math.round((pd(b)-pd(a))/864e5)} ${q.mode==='note'?'Tage':'Nächte'}`
       :a?`${q.mode==='note'?'Von':'Anreise'} ${dLong(a)} – ${q.mode==='note'?'Enddatum antippen oder gleich übernehmen':'jetzt die Abreise antippen'}`
       :`${q.mode==='note'?'Tag antippen':'Anreise antippen'}`}</div>
-    <div class="row">${q.mode==='one'||q.mode==='note'?`<button class="btn sm" data-a="calpick" data-v="${t}">heute</button>
+    <div class="row">${q.mode==='note'?`<button class="btn sm" data-a="calpick" data-v="${t}">heute</button>
       <button class="btn sm" data-a="calpick" data-v="${addD(t,1)}">morgen</button>`:''}
       <button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
-      <button class="btn pri" data-a="calok" ${a&&(b||one||q.mode==='note')?'':'disabled'}>Übernehmen</button></div></div></div>`;}
+      <button class="btn pri" data-a="calok" ${a&&(b||q.mode==='note')?'':'disabled'}>Übernehmen</button></div></div></div>`;}
 /* ===== Tischkarten einlesen =====
    Eine Zeile je Karte:  Tisch(e)  Personen  Zeitraum  [Name]
      50 4 Sa-Sa
      51 2 12.12.-15.12.
      20+21 7 Sa-Sa Fam. Huber
-   Sa-Sa heißt: Samstag dieser Woche bis Samstag darauf.
+   Das Datum steht immer in der Zeile.
    Umzug mit ">" am Zeilenende:  31 4 Sa-Sa Huber > 42 ab 14.12.
    Der Umzug zählt ab dem Abendessen dieses Tages, das Frühstück
    bleibt noch am alten Tisch. */
-function nextSat(from){const d=pd(from);d.setDate(d.getDate()+(6-d.getDay()+7)%7||7);return iso(d);}
 function parseDM(t,ref){const m=/^(\d{1,2})\.(\d{1,2})\.?$/.exec(t);if(!m)return null;
   const r=pd(ref),y=r.getFullYear();let d=new Date(y,+m[2]-1,+m[1]);
   if((d-r)/864e5<-120)d=new Date(y+1,+m[2]-1,+m[1]);
   if((d-r)/864e5>300)d=new Date(y-1,+m[2]-1,+m[1]);
   return iso(d);}
-function parseCards(txt,sat){
-  const ok=[],bad=[];
+function parseCards(txt){
+  const ok=[],bad=[];const sat=TODAY();
   (txt||'').split(/\r?\n/).forEach(raw=>{
     let line=raw.trim();if(!line||/^[#/]/.test(line))return;
     /* Umzüge abtrennen */
@@ -798,15 +796,11 @@ function parseCards(txt,sat){
     const pax=+p[1];
     if(!nos.length||!(pax>0)){bad.push(line);return;}
     let from=null,to=null,rest=p.slice(2);
-    const per=(p[2]||'').toLowerCase();
-    if(!p[2]||/^sa-?sa$/.test(per)){from=sat;to=addD(sat,7);rest=p.slice(3);}
-    else{const m=/^([0-9.]+)\s*[-–]\s*([0-9.]+|sa)$/i.exec(p[2]||'');
-      if(m){from=parseDM(m[1],sat);to=/^sa$/i.test(m[2])?(from?nextSat(from):null):parseDM(m[2],sat);rest=p.slice(3);}
-      else{const a=parseDM(p[2]||'',sat),b=parseDM(p[3]||'',sat);
-        if(a&&b){from=a;to=b;rest=p.slice(4);}
-        else if(a){from=a;to=nextSat(a);rest=p.slice(3);}
-        else{from=sat;to=addD(sat,7);rest=p.slice(2);}}}   /* kein Zeitraum: alles ab hier ist der Name */
-    if(!from||!to||to<=from){bad.push(line);return;}
+    const m=/^([0-9.]+)\s*[-–]\s*([0-9.]+)$/.exec(p[2]||'');
+    if(m){from=parseDM(m[1],sat);to=parseDM(m[2],sat);rest=p.slice(3);}
+    else{const a=parseDM(p[2]||'',sat),b=parseDM(p[3]||'',sat);
+      if(a&&b){from=a;to=b;rest=p.slice(4);}}
+    if(!from||!to||to<=from){bad.push(raw.trim());return;}
     const name=rest.join(' ').trim();
     const legs=[];let cur=from;
     movs.sort((a,b)=>a.day<b.day?-1:1);
@@ -820,40 +814,37 @@ function parseCards(txt,sat){
 
 function impPv(){
   const q=S.imp;if(!q)return'';
-  const r=parseCards(q.txt,q.base||addD(TODAY(),1));
+  const r=parseCards(q.txt);
   const mk=x=>`${x.legs.map(l=>l.nos.join(' + ')+' '+dShort(l.from)+'–'+dShort(l.to)).join('  →  ')} · ${x.pax} Gäste${x.name?' · '+esc(x.name):''}`;
   return `${r.ok.length?`<div class="card" style="margin:0"><h2>${r.ok.length} Karten erkannt</h2>
-     ${r.ok.slice(0,12).map(x=>`<div class="gl" style="padding:3px 0;color:var(--ink)">${mk(x)}</div>`).join('')}
-     ${r.ok.length>12?`<div class="gl">… und ${r.ok.length-12} weitere</div>`:''}</div>`:''}
-   ${r.bad.length?`<div class="card" style="margin:0;border-color:var(--al)"><h2 style="color:var(--al)">${r.bad.length} Zeilen unklar</h2>
-     ${r.bad.slice(0,8).map(l=>`<div class="gl">${esc(l)}</div>`).join('')}</div>`:''}`;}
+     ${r.ok.slice(0,14).map(x=>`<div class="gl" style="padding:3px 0;color:var(--ink)">${mk(x)}</div>`).join('')}
+     ${r.ok.length>14?`<div class="gl">… und ${r.ok.length-14} weitere</div>`:''}</div>`:''}
+   ${r.bad.length?`<div class="card" style="margin:0;border-color:var(--al)"><h2 style="color:var(--al)">${r.bad.length} Zeilen ohne Datum oder unklar</h2>
+     ${r.bad.slice(0,8).map(l=>`<div class="gl">${esc(l)}</div>`).join('')}
+     <div class="gl" style="margin-top:6px">Jede Zeile braucht den Zeitraum, z. B. <code>50 4 12.12.-19.12. Mayer</code></div></div>`:''}`;}
 
 function impRefresh(){
   const pv=document.getElementById('imppv');if(!pv)return;
   pv.innerHTML=impPv();
   const b=document.getElementById('impgo');
-  if(b){const n=parseCards(S.imp.txt,S.imp.base||addD(TODAY(),1)).ok.length;
-    b.textContent=n+' übernehmen';b.disabled=!n;}}
+  if(b){const n=parseCards(S.imp.txt).ok.length;
+    b.textContent=n?n+' übernehmen':'übernehmen';b.disabled=!n;}}
 
 function impSheet(){
   const q=S.imp;if(!q)return'';
-  const base=q.base||addD(TODAY(),1),t=TODAY();
   return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
    <h3>Tischkarten einlesen</h3>
-   <div class="row"><span class="gl">Anreise, wenn in der Zeile kein Datum steht:</span></div>
-   <div class="row"><button class="btn sm${base===addD(t,1)?' pri':''}" data-a="impbase" data-v="${addD(t,1)}">morgen</button>
-     <button class="btn sm${base===t?' pri':''}" data-a="impbase" data-v="${t}">heute</button>
-     <button class="btn sm${base!==t&&base!==addD(t,1)?' pri':''}" data-a="impcal">${dLong(base)}</button></div>
-   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen [Zeitraum] [Name]</b>. Beispiele:
-     <code>50 4</code> · <code>20+21 7 Huber</code> · <code>51 2 12.12.-15.12.</code> · <code>30 3 11.12.-Sa</code><br>
+   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen Von.-Bis. Name</b><br>
+     <code>50 4 12.12.-19.12. Mayer</code> · <code>20+21 7 12.12.-19.12. Fam. Huber</code><br>
      Umzug: <code>31 4 12.12.-19.12. Huber &gt; 42 ab 14.12.</code> – ab dem Abendessen, Frühstück noch am alten Tisch.</div>
-   <textarea id="imptx" rows="8" placeholder="50 4&#10;20+21 7 Fam. Huber">${esc(q.txt||'')}</textarea>
+   <textarea id="imptx" rows="8" placeholder="50 4 12.12.-19.12. Mayer">${esc(q.txt||'')}</textarea>
    <div id="imppv">${impPv()}</div>
-   <div class="seg2"><button class="${q.mode!=='add'?'on':''}" data-a="impmode" data-v="rep">Woche ersetzen</button>
+   <div class="seg2"><button class="${q.mode!=='add'?'on':''}" data-a="impmode" data-v="rep">Zeitraum ersetzen</button>
      <button class="${q.mode==='add'?'on':''}" data-a="impmode" data-v="add">dazu</button></div>
-   <div class="gl">„Woche ersetzen" löscht erst alle Aufenthalte von ${dShort(base)} bis ${dShort(addD(base,7))}</div>
+   <div class="gl">${q.mode==='add'?'Bestehende Aufenthalte bleiben stehen.'
+     :'Alle Aufenthalte im Zeitraum der eingelesenen Karten werden vorher gelöscht.'}</div>
    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
-     <button class="btn pri" id="impgo" data-a="impok">0 übernehmen</button></div></div></div>`;}
+     <button class="btn pri" id="impgo" data-a="impok">übernehmen</button></div></div></div>`;}
 /* ===== Tippen ===== */
 document.addEventListener('click',e=>{
   const st=e.target.closest('[data-stop]');
@@ -879,12 +870,10 @@ function act(a,v,n){
     S.cal={id:v,from:st.from,to:st.to,mon:st.from.slice(0,7),step:0};break;}
   case'calmon':{const q=S.cal;const d=pd(q.mon+'-01');d.setMonth(d.getMonth()+ +v);q.mon=iso(d).slice(0,7);break;}
   case'calpick':{const q=S.cal;q.mon=v.slice(0,7);
-    if(q.mode==='one'){q.from=v;q.to=null;break;}
     if(q.step===0||!q.from){q.from=v;q.to=null;q.step=1;}
     else if(v<=q.from){q.from=v;q.to=null;q.step=1;}
     else {q.to=v;q.step=0;}break;}
   case'calok':{const q=S.cal;
-    if(q.mode==='one'){S.imp=S.imp||{txt:'',mode:'rep'};S.imp.base=q.from;S.cal=null;break;}
     if(q.mode==='note'){const d1=q.from||'',d2=(q.to&&q.to!==q.from)?q.to:'';
       if(q.nid){const n=NOTES.find(x=>x.id===q.nid);if(n){n.d=d1;n.d2=d2;}save();}
       else{S.nzd=d1;S.nzd2=d2;}S.cal=null;break;}
@@ -901,18 +890,19 @@ function act(a,v,n){
     const n=(S.nsel||[]).length;S.nsel=null;save();toast(n+' gelöscht');return;}
   /* Farben */
   /* Tischkarten */
-  case'imp':S.imp={txt:'',mode:'rep',base:addD(TODAY(),1)};break;
-  case'impbase':S.imp.base=v;break;
-  case'impcal':S.cal={mode:'one',from:S.imp.base||addD(TODAY(),1),to:null,
-    mon:(S.imp.base||TODAY()).slice(0,7),step:0};break;
+  case'imp':S.imp={txt:'',mode:'rep'};break;
   case'impmode':S.imp.mode=v;break;
-  case'impok':{const q=S.imp,sat=q.base||addD(TODAY(),1),r=parseCards(q.txt,sat);
+  case'impok':{const q=S.imp,r=parseCards(q.txt);
+    if(!r.ok.length){toast('Keine Zeile mit Datum gefunden');return;}
+    let a=r.ok[0].from,b=r.ok[0].to;
+    r.ok.forEach(x=>{if(x.from<a)a=x.from;if(x.to>b)b=x.to;});
     if(q.mode!=='add'){for(let i=STAYS.length-1;i>=0;i--){const st=STAYS[i];
-      if(st.from<addD(sat,7)&&st.to>=sat)STAYS.splice(i,1);}}
+      if(st.from<b&&st.to>a)STAYS.splice(i,1);}}
     r.ok.forEach(x=>{const g=x.legs.length>1?uid('g'):undefined;
       x.legs.forEach(l=>STAYS.push({id:uid('s'),no:l.nos[0],from:l.from,to:l.to,pax:x.pax,name:x.name||'',
         with:l.nos.length>1?l.nos.slice(1):undefined,grp:g}));});
-    S.imp=null;save();toast(r.ok.length+' Karten übernommen');return;}
+    S.imp=null;S.day=a<TODAY()?TODAY():a;S.wk=satOf(S.day);S.view='heute';
+    save();toast(r.ok.length+' Karten übernommen · '+dShort(a)+'–'+dShort(b));return;}
   case'theme':S.theme=v;applyTheme();break;
   case'scolr':S.scol=null;applyTheme();break;
   case'back':S.view='tische';S.tbl=null;break;
