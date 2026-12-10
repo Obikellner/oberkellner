@@ -15,7 +15,7 @@
  --f:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
  --fd:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+@media (prefers-color-scheme:dark){:root:not([data-theme]){
  --bg:#0E1412;--surface:#18211D;--surface2:#222C27;--ink:#E6ECE9;--muted:#9AA8A1;--line:#2F3B36;
  --accent:#62BA97;--accent-ink:#09130F;--accent-soft:#1C3B2F;
  --al:#FF7B6C;--al-bg:#3F1B17;--un:#F0B54A;--un-bg:#3A2B0F;--an:#C4A2F0;--an-bg:#2C2240;
@@ -162,25 +162,25 @@ h1,h2,h3{margin:0}
 #login input{padding:13px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);font-size:17px}
 #login .lerr{min-height:20px;margin:0;color:var(--al);font-size:14px;text-align:center}
 /* ===== Farbthemen (aus der Abrechnungs-App übernommen) ===== */
-html[data-theme="dark"]{
+:root[data-theme="dark"]{
  --bg:#0d1117;--surface:#161b22;--surface2:#1c232c;--line:#2a323d;--ink:#e6edf3;--muted:#8b949e;
  --accent:#4493f8;--accent-ink:#fff;--accent-soft:rgba(68,147,248,.18);
  --al:#f85149;--al-bg:rgba(248,81,73,.16);--un:#d29922;--un-bg:rgba(210,153,34,.16);
  --an:#c08cf0;--an-bg:rgba(192,140,240,.16);--wu:#58a6ff;--wu-bg:rgba(88,166,255,.14);
  --au:#3fb950;--au-bg:rgba(63,185,80,.16);--no:#8b949e;--no-bg:#1c232c;color-scheme:dark}
-html[data-theme="rose"]{
+:root[data-theme="rose"]{
  --bg:#FFF6F8;--surface:#fff;--surface2:#FDF0F4;--line:#F2D5E1;--ink:#3A2A33;--muted:#A8718C;
  --accent:#E0689A;--accent-ink:#fff;--accent-soft:rgba(224,104,154,.16);
  --al:#DC4A66;--al-bg:#FBE2E7;--un:#BE8318;--un-bg:#FBEFD6;
  --an:#9B5BC4;--an-bg:#F0E6F8;--wu:#2F72D8;--wu-bg:#E4EDFA;
  --au:#2F9E68;--au-bg:#DFF3E9;--no:#A8718C;--no-bg:#FDF0F4;color-scheme:light}
-html[data-theme="plum"]{
+:root[data-theme="plum"]{
  --bg:#17111E;--surface:#221A2B;--surface2:#1C1524;--line:#352940;--ink:#EFE6F2;--muted:#A98FB8;
  --accent:#E07BB8;--accent-ink:#20121c;--accent-soft:rgba(224,123,184,.18);
  --al:#FF7A8F;--al-bg:rgba(255,122,143,.16);--un:#E0B44A;--un-bg:rgba(224,180,74,.16);
  --an:#C79BF0;--an-bg:rgba(199,155,240,.18);--wu:#7FB8F0;--wu-bg:rgba(127,184,240,.16);
  --au:#5FD08A;--au-bg:rgba(95,208,138,.16);--no:#A98FB8;--no-bg:#1C1524;color-scheme:dark}
-html[data-theme="blau"]{
+:root[data-theme="blau"]{
  --bg:#F1F6FD;--surface:#fff;--surface2:#E8F0FB;--line:#D2E0F2;--ink:#1B2B40;--muted:#6681A3;
  --accent:#2F72D8;--accent-ink:#fff;--accent-soft:rgba(47,114,216,.14);
  --al:#D6415C;--al-bg:#FAE1E6;--un:#B57A12;--un-bg:#FAEFD8;
@@ -627,6 +627,16 @@ function mehr(){
   H.push(`<div class="card"><h2>Aufräumen</h2>
     <div class="gl">Aufenthalte, die vor mehr als vier Wochen zu Ende waren, samt ihrer Hinweise entfernen.</div>
     <button class="btn sm dang" data-a="purge" style="margin-top:10px">Alte Wochen entfernen</button></div>`);
+  H.push(`<div class="card"><h2>Zurücksetzen</h2>
+    ${S.rst?`<div class="gl">Das kann nicht rückgängig gemacht werden. Vorher ein Backup speichern.</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-a="rst" data-v="">Abbrechen</button>
+        <div class="spacer"></div>
+        <button class="btn sm dang" data-a="rstok" data-v="${S.rst}">${
+          S.rst==='all'?'Ja, alles löschen':'Ja, Tische und Hinweise löschen'}</button></div>`
+     :`<div class="gl">Alles auf null stellen und neu anfangen.</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm dang" data-a="rst" data-v="tische">Tische &amp; Hinweise</button>
+        <button class="btn sm dang" data-a="rst" data-v="all">alles, auch Notizen</button></div>`}</div>`);
   H.push(`<div class="card"><h2>Farben</h2>
     <div class="flex">${THEMES.map(([id,nm,sw])=>`<button class="btn sm${(S.theme||'auto')===id?' pri':''}" data-a="theme" data-v="${id}">
       <span class="swatch" style="background:${sw}"></span>${nm}</button>`).join('')}</div>
@@ -1060,6 +1070,11 @@ function act(a,v,n){
         save();toast('Sicherung eingespielt');}catch(e){toast('Datei nicht lesbar');}};
       r.readAsText(f);};
     el.click();return;}
+  case'rst':S.rst=v||'';break;
+  case'rstok':{STAYS.length=0;INFOS.length=0;Object.keys(ASSIGN).forEach(k=>delete ASSIGN[k]);
+    if(v==='all')NOTES.length=0;
+    S.rst='';S.tbl=null;S.sel=0;S.day=TODAY();S.wk=satOf(TODAY());
+    save();toast(v==='all'?'Alles gelöscht':'Tische und Hinweise gelöscht');return;}
   case'purge':{const cut=addD(TODAY(),-28);const old=STAYS.filter(s=>s.to<cut).map(s=>s.no);
     let c=0;for(let i=STAYS.length-1;i>=0;i--)if(STAYS[i].to<cut){STAYS.splice(i,1);c++;}
     for(let i=INFOS.length-1;i>=0;i--){const x=INFOS[i];if(x.day&&x.day<cut){INFOS.splice(i,1);}
