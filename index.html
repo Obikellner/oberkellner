@@ -541,6 +541,7 @@ function tisch(){
   H.push(`<div class="row" style="margin-bottom:10px"><button class="btn sm" data-a="back">‹ zurück</button>
     <div class="spacer"></div><button class="btn sm pri" data-a="add" data-v="${no}">+ Hinweis</button></div>`);
   H.push(`<div class="card"><h2>Aufenthalt</h2>${s?`
+    ${s.no!=no?`<div class="assign" style="margin-bottom:10px">Gehört zum Aufenthalt an Tisch ${s.no}</div>`:''}
     <div class="row"><div class="ctr">
       <button data-a="pax" data-v="${no}" data-n="-1">−</button><b>${s.pax}</b>
       <button data-a="pax" data-v="${no}" data-n="1">+</button></div>
@@ -552,6 +553,10 @@ function tisch(){
       <input type="text" data-f="name" data-v="${s.id}" value="${esc(s.name||'')}" placeholder="Name (wenn du ihn weißt)"
        style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)">
       <button class="btn sm dang" data-a="sdel" data-v="${s.id}">Aufenthalt löschen</button></div>
+    <div class="row" style="margin-top:10px">
+      <span class="gl">${s.with&&s.with.length?'Zusammengelegt mit':'Einzeln'}</span>
+      ${(s.with||[]).map(w=>`<button class="btn sm pri" data-a="untie" data-v="${s.id}" data-n="${w}">${w} ✕</button>`).join('')}
+      <div class="spacer"></div><button class="btn sm" data-a="tieop" data-v="${s.id}">+ Tisch dazu</button></div>
     ${prevSeg(s)?`<div class="assign" style="margin-top:10px">Vorher Tisch ${sLbl(prevSeg(s))} – Umzug zum Abendessen am ${dLong(s.from)}</div>`:''}
     ${nextSeg(s)?`<div class="assign" style="margin-top:10px">Zieht am ${dLong(s.to)} zum Abendessen an Tisch ${sLbl(nextSeg(s))} – Frühstück noch hier</div>`:''}`
     :`<div class="empty">Am ${dNice(d)} ist hier niemand.</div>
@@ -723,6 +728,17 @@ function sheet(){
         :`<div class="row"><button class="btn dang" data-a="ndel">Löschen</button><div class="spacer"></div>
           <button class="btn" data-a="close">Abbrechen</button><button class="btn pri" data-a="nsave">Speichern</button></div>`}</div></div>`;}
 
+  if(q.t==='tie'){const s0=STAYS.find(x=>x.id===q.id);if(!s0)return'';
+    const frei=TBL.filter(t=>t.no!==s0.no&&(s0.with||[]).indexOf(t.no)<0
+      &&!STAYS.some(x=>x!==s0&&hasNo(x,t.no)&&x.from<s0.to&&x.to>s0.from));
+    const gl=frei.filter(t=>t.room===roomOf(s0.no)),rest=frei.filter(t=>t.room!==roomOf(s0.no));
+    const btn=t=>`<button data-a="tie" data-v="${s0.id}" data-n="${t.no}">${t.no}</button>`;
+    return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
+      <h3>Tisch zu ${sLbl(s0)} dazunehmen</h3>
+      <div class="gl">Gilt für ${dLong(s0.from)} – ${dLong(s0.to)}. Nur Tische, die in dieser Zeit frei sind.</div>
+      <div class="stube">${roomOf(s0.no)}</div><div class="tgrid">${gl.map(btn).join('')||'<span class="gl">nichts frei</span>'}</div>
+      <div class="stube">Andere Stuben</div><div class="tgrid">${rest.slice(0,40).map(btn).join('')}</div>
+      <div class="row"><button class="btn" data-a="close">Abbrechen</button></div></div></div>`;}
   if(q.t==='vorl')return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
      <h3>Vorlage für eine neue Unterhaltung</h3>
      <div class="gl">Kopieren, in eine neue Unterhaltung einfügen, dann die Fotos der Tischkarten schicken.
@@ -993,6 +1009,13 @@ function act(a,v,n){
       if(S.view==='woche'){s.from=a0;s.to=b0;}STAYS.push(s);}
     if(!s)break;s.pax=Math.max(0,(+s.pax||0)+n);
     if(s.pax===0){const i=STAYS.indexOf(s);if(i>=0)STAYS.splice(i,1);}break;}
+  case'tieop':S.sheet={t:'tie',id:v};break;
+  case'tie':{const s0=STAYS.find(x=>x.id===v);if(!s0)break;
+    s0.with=(s0.with||[]).concat(n).sort((a,b)=>a-b);S.sheet=null;S.tbl=s0.no;
+    save();toast('Tisch '+n+' dazugenommen');return;}
+  case'untie':{const s0=STAYS.find(x=>x.id===v);if(!s0||!s0.with)break;
+    s0.with=s0.with.filter(x=>x!==n);if(!s0.with.length)delete s0.with;
+    if(S.tbl===n)S.tbl=s0.no;save();toast('Tisch '+n+' getrennt');return;}
   case'sdel':{const i=STAYS.findIndex(x=>x.id===v);if(i>=0)STAYS.splice(i,1);S.view='tische';break;}
   case'wcopy':{const a0=S.wk,prev=addD(a0,-7);let c=0;
     STAYS.filter(s=>s.from===prev).forEach(s=>{if(stayAt(s.no,a0))return;
