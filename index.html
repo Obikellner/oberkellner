@@ -229,6 +229,10 @@ h1,h2,h3{margin:0}
 
 .pty{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--surface2)}
 .pty:last-of-type{margin-bottom:0}
+
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:90;
+ padding:12px;border-radius:13px;background:var(--accent);color:var(--accent-ink);
+ font-weight:700;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 </style>
 </head>
 <body>
@@ -469,7 +473,15 @@ function aufText(d){
   if(k.gfA)L.push(k.gfA+'x Brot glutenfrei (Abendessen)');
   return L.join('\n');}
 /* ===== Zeichnen und Navigation ===== */
-const APPV='v2.0';
+const APPV='v2.1';
+const BUILD='2026-12-12-1642';
+/* Die Seite liegt auf GitHub Pages und wird vom Telefon zwischengespeichert.
+   Darum fragen wir beim Start selbst nach, ob eine neuere Fassung daliegt. */
+async function checkUpdate(){
+  try{const r=await fetch(location.pathname+'?cb='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;const t=await r.text();
+    const m=/const BUILD='([0-9\-]+)'/.exec(t);
+    if(m&&m[1]!==BUILD){S.upd=m[1];render();}}catch(e){}}
 const IC={heute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>',
  woche:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
  tische:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -489,7 +501,8 @@ function render(){
   let x=document.getElementById('shell');
   if(!x){x=document.createElement('div');x.id='shell';document.body.appendChild(x);}
   x.innerHTML=nav()+(v==='tisch'||v==='mehr'?'':`<button class="fab" data-a="add" aria-label="Hinzufügen">+</button>`)
-    +sheet()+(S.cal?calSheet():'')+(S.imp?impSheet():'')+(S.conf?confSheet():'')+(S.such?suchSheet():'')+(S.auf?aufSheet():'')+(S.toast?`<div class="toast">${esc(S.toast)}${LOG.length&&!S.noUndo?`<button data-a="undo">↶ zurück</button>`:''}</div>`:'')+(S.off?`<div class="st">${esc(S.off)}</div>`:'');
+    +sheet()+(S.cal?calSheet():'')+(S.imp?impSheet():'')+(S.conf?confSheet():'')+(S.such?suchSheet():'')+(S.auf?aufSheet():'')+(S.toast?`<div class="toast">${esc(S.toast)}${LOG.length&&!S.noUndo?`<button data-a="undo">↶ zurück</button>`:''}</div>`:'')+(S.off?`<div class="st">${esc(S.off)}</div>`:'')
+    +(S.upd?`<button class="updbar" data-a="doupd">Neue Fassung da – zum Laden tippen</button>`:'');
   if(S.imp)impRefresh();
   if(S.such)suchRefresh();
   if(S.toast){clearTimeout(rTimer);rTimer=setTimeout(()=>{S.toast='';render();},2200);}}
@@ -815,7 +828,7 @@ function mehr(){
     <div class="flex" style="margin-top:6px">${[1,2,3].map(n=>`<label class="btn sm" style="--sc:${scol(n)};border-color:${scol(n)};color:${scol(n)}">
       ${SNAME[n]}<input type="color" data-sc="${n}" value="${scol(n)}" style="width:28px;height:24px;border:0;background:none;padding:0;margin-left:6px"></label>`).join('')}
       <button class="btn sm" data-a="scolr">zurücksetzen</button></div></div>`);
-  H.push(`<p class="gl" style="text-align:center">Digitaler Kellner · Solo · ${APPV}</p>`);
+  H.push(`<p class="gl" style="text-align:center">Digitaler Kellner · Solo · ${APPV} · Stand ${BUILD}</p>`);
   return H.join('');}
 const THEMES=[['auto','Automatisch','#1E5A47'],['dark','Standard dunkel','#4493f8'],
   ['rose','Rosé hell','#E0689A'],['plum','Plum dunkel','#E07BB8'],['blau','Blau hell','#2F72D8']];
@@ -1270,6 +1283,7 @@ function act(a,v,n){
  if(S.lock&&LOCKED[a]){toast('Erst das Schloss öffnen');return;}
  S.lastAct=ANAME[a]||'Änderung';
  switch(a){
+  case'doupd':location.href=location.pathname+'?v='+S.upd;return;
   case'lock':S.lock=!S.lock;try{localStorage.setItem('dk2_lock',S.lock?'1':'0');}catch(e){}break;
   case'undo':{if(!LOG.length){toast('Nichts zum Zurücknehmen');return;}
     const l=LOG[LOG.length-1].label;if(logBack(LOG.length-1))toast('„'+l+'" zurückgenommen');return;}
@@ -1594,6 +1608,8 @@ async function start(){
   setTimeout(()=>{if(first<KEYS.length){S.off='nur Ansicht';render();}},15000);}
 /* Start */
 start();
+setTimeout(checkUpdate,2500);
+setInterval(checkUpdate,900000);
 /* Tagesbeginn um 4 Uhr: wenn der Tag wechselt und du auf "heute" stehst, mitziehen */
 let LD=TODAY();
 setInterval(()=>{const t=TODAY();if(t!==LD){if(S.day===LD)S.day=t;LD=t;S.wk=satOf(t);render();}},30000);
