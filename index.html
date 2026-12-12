@@ -150,6 +150,7 @@ h1,h2,h3{margin:0}
 .seg2{display:flex;background:var(--surface2);border-radius:11px;padding:3px;gap:3px}
 .seg2 button{flex:1;padding:9px;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted)}
 .seg2 button.on{background:var(--surface);color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.toast button{margin-left:10px;color:var(--accent);font-weight:700;font-size:14px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));z-index:80;
  background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:11px;font-size:14px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 .st{position:fixed;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:50;font-size:11px;font-weight:700;
@@ -187,7 +188,7 @@ h1,h2,h3{margin:0}
  --an:#7B52C0;--an-bg:#ECE5F8;--wu:#2F72D8;--wu-bg:#E2ECFB;
  --au:#1E8E5A;--au-bg:#DCF0E6;--no:#6681A3;--no-bg:#E8F0FB;color-scheme:light}
 /* Stationen */
-.stbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stbar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
 .stb2{display:grid;justify-items:center;gap:1px;padding:10px 6px;border-radius:13px;border:2px solid var(--sc);
  background:var(--surface);color:var(--sc);font-weight:700}
 .stb2 .n{font-size:13px;letter-spacing:.02em}
@@ -213,10 +214,21 @@ h1,h2,h3{margin:0}
 .calh b{font-size:16px}
 /* Notizen */
 .due{color:var(--al);font-weight:700}
-.selbar{display:flex;gap:8px;align-items:center;background:var(--al-bg);color:var(--al);border-radius:11px;padding:8px 10px;margin-bottom:8px;font-weight:600;font-size:14px}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:70;
+ display:flex;gap:8px;align-items:center;background:var(--surface);color:var(--al);
+ border:1.5px solid var(--al);border-radius:13px;padding:10px 12px;font-weight:600;font-size:14px;
+ box-shadow:0 8px 24px rgba(0,0,0,.28)}
 .selck{width:26px;height:26px;border:2px solid var(--muted);border-radius:7px;display:grid;place-items:center;flex:0 0 auto;font-weight:800;color:transparent}
 .selck.on{background:var(--al);border-color:var(--al);color:#fff}
 .swatch{display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid rgba(128,128,128,.4);vertical-align:-3px;margin-right:7px}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.chip2{padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface2);
+ font-size:14px;font-weight:600;color:var(--muted)}
+.chip2.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.pty{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--surface2)}
+.pty:last-of-type{margin-bottom:0}
 </style>
 </head>
 <body>
@@ -275,6 +287,14 @@ const KINDS=[
  ['wu','Wunsch','Tischwunsch, Lieblingsplatz, Getränk …'],
  ['au','Aufgabe','Blumen, Kuchen, Tisch dekorieren …'],
  ['no','Notiz','alles andere']];
+/* Allergene nach EU-Kennzeichnung, dazu die üblichen Unverträglichkeiten */
+const ALLERG=['Gluten','Krustentiere','Eier','Fisch','Erdnüsse','Soja','Milch / Laktose',
+ 'Schalenfrüchte / Nüsse','Sellerie','Senf','Sesam','Sulfite','Lupinen','Weichtiere'];
+const UNVER=['Laktose','Fructose','Histamin','Gluten / Zöliakie','Sorbit','Hefe',
+ 'Schwein','Rind','kein Fisch','scharf','Alkohol','vegetarisch','vegan'];
+/* Wann ein Hinweis gilt: Allergien den ganzen Aufenthalt, Anlass und Aufgabe an einem Tag */
+const SCOPE={al:'stay',un:'stay',an:'day',au:'day',wu:'free',no:'free'};
+
 /* Was am Tag passiert: gilt immer für eine Mahlzeit und einen Tag */
 const SKINDS=[
  ['ab','kommt nicht','ganzer Tisch oder einzelne Gäste','Rezeption informieren'],
@@ -304,19 +324,45 @@ const dNice=s=>s===TODAY()?'heute':s===addD(TODAY(),1)?'morgen':s===addD(TODAY()
 const satOf=s=>{const d=pd(s);d.setDate(d.getDate()-((d.getDay()+1)%7));return iso(d);};
 
 /* Daten */
-const STAYS=[];   /* {id, no, from, to, pax, name} */
+const STAYS=[];   /* eine Partie: {id, no, from, to, pax, name, zi, land, kids, sh, sg, with, grp}
+   sh = sitzt bewusst mit einer anderen Partie am selben Tisch
+   sg = Stammgast, kids = "2K 17,11", land = "DE" */
+const ziTxt=s=>s&&s.zi?'Zi. '+s.zi:'';
+const nmOf=s=>(s.sg?'★ ':'')+(s.name||'ohne Name')+(s.land?' ('+s.land+')':'');
+const paxTxt=s=>s.pax+' Gäste'+(s.kids?' ('+s.kids+')':'');
 const INFOS=[];   /* {id, no, kind, txt, day|null, who, done, at} */
 const NOTES=[];   /* {id, cat, txt, d, done, at} */
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 const atDay=(s,day)=>s.from<=day&&day<s.to;          /* im Haus an diesem Abend */
 const hasNo=(s,no)=>s.no==no||(s.with&&s.with.indexOf(+no)>=0);
-const stayAt=(no,day)=>STAYS.find(s=>hasNo(s,no)&&atDay(s,day));
+const partiesAt=(no,day)=>STAYS.filter(s=>hasNo(s,no)&&atDay(s,day)).sort((a,b)=>a.from<b.from?-1:1);
+const stayAt=(no,day)=>partiesAt(no,day)[0];
+const paxAt=(no,day)=>partiesAt(no,day).reduce((a,s)=>a+(+s.pax||0),0);
+/* belegte Tische eines Tages, jeder Tisch nur einmal */
+const tablesAt=day=>{const m={};staysAt(day).forEach(s=>{const k=s.no;
+  if(!m[k])m[k]={no:s.no,pax:0,p:[]};m[k].pax+=+s.pax||0;m[k].p.push(s);});
+  return Object.keys(m).map(k=>m[k]).sort((a,b)=>a.no-b.no);};
 const sLbl=s=>s.with&&s.with.length?[s.no].concat(s.with).join(' + '):String(s.no);
 const sameParty=(a,b)=>a!==b&&(a.grp&&b.grp?a.grp===b.grp:(a.pax===b.pax&&!!a.name&&a.name===b.name));
 const prevSeg=s=>STAYS.find(x=>sameParty(x,s)&&x.to===s.from);
 const nextSeg=s=>STAYS.find(x=>sameParty(x,s)&&x.from===s.to);
 const movesAt=day=>STAYS.filter(s=>s.from===day&&prevSeg(s)).map(s=>({from:prevSeg(s),to:s}));
+/* Zwei Aufenthalte überschneiden sich, wenn sie mindestens eine Nacht teilen.
+   Abreise und Anreise am selben Tag ist kein Konflikt. */
+const overlap=(aF,aT,bF,bT)=>aF<bT&&bF<aT;
+const clash=(nos,from,to,skipId,shared)=>shared?[]:STAYS.filter(s=>s.id!==skipId&&!s.sh
+  &&nos.some(n=>hasNo(s,n))&&overlap(s.from,s.to,from,to));
+const freeAt=(from,to,skipId)=>TBL.filter(t=>!STAYS.some(s=>s.id!==skipId
+  &&hasNo(s,t.no)&&overlap(s.from,s.to,from,to))).map(t=>t.no);
+/* Frühstück: wer die Nacht davor da war. Anreisetag nein, Abreisetag ja. */
+const morningAt=day=>STAYS.filter(s=>s.from<day&&day<=s.to).sort((a,b)=>a.no-b.no);
+/* Gilt ein Hinweis an diesem Morgen? */
+const infMorning=(day,kinds)=>INFOS.filter(i=>{
+  if(kinds&&kinds.indexOf(i.kind)<0)return false;
+  if(i.day)return i.day===day;
+  return morningAt(day).some(s=>hasNo(s,i.no));});
+const isGf=i=>/gluten|zöliakie|zoliakie/i.test(i.txt||'');
 const staysAt=day=>STAYS.filter(s=>atDay(s,day)).sort((a,b)=>a.no-b.no);
 const arrAt=day=>STAYS.filter(s=>s.from===day).sort((a,b)=>a.no-b.no);
 const depAt=day=>STAYS.filter(s=>s.to===day).sort((a,b)=>a.no-b.no);
@@ -339,22 +385,89 @@ const setSt=(no,day,st)=>{const a=ASSIGN[day]||(ASSIGN[day]={});
   if(!Object.keys(a).length)delete ASSIGN[day];};
 const SCOL={1:'#2F72D8',2:'#2F9E68',3:'#D2A520'};
 const SNAME={1:'Station I',2:'Station II',3:'Station III'};
-function stSum(st,day){let t=0,g=0;staysAt(day).forEach(s=>{if(stOf(s.no,day)===st){t++;g+=+s.pax||0;}});return{t,g};}
+function stSum(st,day){let t=0,g=0;tablesAt(day).forEach(x=>{if(stOf(x.no,day)===st){t++;g+=x.pax;}});return{t,g};}
+
+function roomSum(room,day){let t=0,g=0;tablesAt(day).forEach(x=>{
+  if(roomOf(x.no)===room){t++;g+=x.pax;}});return{t,g};}
 
 function stationen(){
   const d=S.day,sel=S.sel||0;
-  const H=[`<div class="stbar">${[1,2,3].map(n=>{const k=stSum(n,d);
+  const K=[[1,'I'],[2,'II'],[3,'III']].map(([n,lbl])=>{const k=stSum(n,d);
     return `<button class="stb2${sel===n?' on':''}" style="--sc:${scol(n)}" data-a="sel" data-v="${n}">
-      <span class="n">${n===1?'I':n===2?'II':'III'}</span><span class="g">${k.g}</span><span class="t">${k.t} Tische</span></button>`;}).join('')}</div>`];
-  /* Tische ohne feste Station, die heute belegt sind */
-  const frei=staysAt(d).filter(s=>STDEF(s.no)===0);
-  if(frei.length)H.push(`<div class="flex" style="margin-bottom:10px">${frei.map(s=>{const st=stOf(s.no,d);
-    return `<button class="sx${st?' a':''}" style="--sc:${scol(st)}" data-a="asg" data-v="${s.no}">
-      <b>${s.no}</b><small>${s.pax} G.</small></button>`;}).join('')}</div>`);
-  if(sel)H.push(`<div class="assign">Tische antippen – sie wandern zu <b style="color:${scol(sel)}">${SNAME[sel]}</b>.
-    Nochmal auf die Station tippen beendet das Verteilen.</div>`);
+      <span class="n">${lbl}</span><span class="g">${k.g}</span><span class="t">${k.t} Tische</span></button>`;});
+  const r=roomSum('Restaurant',d);
+  K.push(`<div class="stb2" style="--sc:var(--muted)">
+    <span class="n">Rest.</span><span class="g">${r.g}</span><span class="t">${r.t} Tische</span></div>`);
+  const H=[`<div class="stbar">${K.join('')}</div>`];
+  /* Paznauner Stube: die Tische, die du jeden Abend verteilst */
+  const pz=(ROOMS.find(x=>x[0]==='Paznauner Stube')||[,[]])[1];
+  H.push(`<div class="stube">Paznauner Stube – verteilen</div><div class="tgrid">${pz.map(no=>{
+    const px=paxAt(no,d),st=px?stOf(no,d):0;
+    return `<button class="tb${px?' has':''}" style="${st?'border-color:'+scol(st)+';border-width:2px':''}"
+      data-a="${sel?'asg':'tbl'}" data-v="${no}"><b>${no}</b><small>${px?px+' Gäste':'frei'}</small></button>`;}).join('')}</div>`);
+  H.push(`<div class="assign" style="margin-top:8px">${sel
+    ?`Tische antippen – sie wandern zu <b style="color:${scol(sel)}">${SNAME[sel]}</b>. Nochmal auf die Station tippen beendet das Verteilen.`
+    :'Auf eine Station tippen, dann die Tische antippen, die dorthin gehören.'}</div>`);
   return H.join('');}
+const lockBtn=()=>`<button class="btn sm${S.lock?'':' pri'}" data-a="lock">${S.lock?'🔒 gesperrt':'🔓 offen'}</button>`;
 const scol=n=>(S.scol&&S.scol[n])||SCOL[n]||'var(--muted)';
+
+/* ===== Aufstriche: je angefangene 4 Gäste einer, Allergiker extra =====
+   Mittwoch und Samstag zum Frühstück. */
+const AUFTAG=d=>{const w=pd(d).getDay();return w===3||w===6;};
+function aufCount(day){
+  const grp={};morningAt(day).forEach(s=>{(grp[s.no]=grp[s.no]||[]).push(s);});
+  const st=Object.keys(grp).map(k=>({no:+k,pax:grp[k].reduce((a,s)=>a+(+s.pax||0),0),p:grp[k]}));
+  const alle=infMorning(day,['al','un']);
+  let norm=0,alg=0,pax=0,gfP=0,gfF=0,gfA=0;
+  const typen={};
+  st.forEach(s=>{
+    const mine=alle.filter(i=>s.p.some(x=>hasNo(x,i.no)));
+    const n=+s.pax||0,a=Math.min(mine.length,n);
+    pax+=n;
+    norm+=Math.ceil(Math.max(n-a,0)/4);
+    alg+=Math.ceil(a/4);
+    mine.forEach(i=>{
+      (i.txt||'').split('·')[0].split(',').map(x=>x.trim()).filter(Boolean)
+        .forEach(t=>{typen[t]=(typen[t]||0)+1;});
+      if(isGf(i)){gfP++;gfF+=(i.gf&&+i.gf.f)||0;gfA+=(i.gf&&+i.gf.a)||0;}});});
+  return {tische:st.length,pax,norm,alg,typen,gfP,gfF,gfA,
+    broetchen:Math.max(pax-gfP,0)};}
+
+function aufSheet(){
+  const q=S.auf;if(!q)return'';
+  const d=q.d,k=aufCount(d);
+  const tp=Object.keys(k.typen).sort((a,b)=>k.typen[b]-k.typen[a]);
+  return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
+    <h3>Aufstriche · ${dLong(d)}</h3>
+    <div class="row"><button class="btn sm" data-a="aufd" data-v="${addD(d,-1)}">‹</button>
+      <span class="gl">${k.tische} Tische · ${k.pax} Gäste zum Frühstück</span>
+      <div class="spacer"></div><button class="btn sm" data-a="aufd" data-v="${addD(d,1)}">›</button></div>
+    <div class="card" style="margin:0"><h2>Für die Küche</h2>
+      <div class="ln"><span class="tno">${k.norm}</span><div class="lt"><div class="t1"><b>Aufstriche normal</b></div>
+        <div class="t2">je angefangene 4 Gäste einer</div></div></div>
+      ${k.alg?`<div class="ln"><span class="tno">${k.alg}</span><div class="lt"><div class="t1"><b>Aufstriche Allergie</b></div>
+        <div class="t2">${tp.map(t=>k.typen[t]+'× '+esc(t)).join(' · ')}</div></div></div>`:''}
+      <div class="ln"><span class="tno">${k.broetchen}</span><div class="lt"><div class="t1"><b>Brötchen normal</b></div>
+        <div class="t2">ein Gast = eines</div></div></div>
+      ${k.gfP?`<div class="ln"><span class="tno">${k.gfF}</span><div class="lt"><div class="t1"><b>glutenfrei Frühstück</b></div>
+        <div class="t2">${k.gfP} Gast${k.gfP>1?'/Gäste':''} mit Gluten</div></div></div>`:''}
+      ${k.gfA?`<div class="ln"><span class="tno">${k.gfA}</span><div class="lt"><div class="t1"><b>glutenfrei Abendessen</b></div>
+        <div class="t2">Brot zum Abendessen</div></div></div>`:''}</div>
+    <div class="row"><button class="btn" data-a="close">Schließen</button><div class="spacer"></div>
+      <button class="btn pri" data-a="aufcopy">Für die Küche kopieren</button></div></div></div>`;}
+
+function aufText(d){
+  const k=aufCount(d),tp=Object.keys(k.typen).sort((a,b)=>k.typen[b]-k.typen[a]);
+  const L=['Aufstriche '+dLong(d),k.tische+' Tische · '+k.pax+' Gäste',''];
+  L.push(k.norm+'x Aufstrich normal');
+  if(k.alg)L.push(k.alg+'x Aufstrich Allergie');
+  tp.forEach(t=>L.push('   '+k.typen[t]+'x '+t));
+  L.push('');
+  L.push(k.broetchen+'x Brötchen normal');
+  if(k.gfF)L.push(k.gfF+'x Brötchen glutenfrei (Frühstück)');
+  if(k.gfA)L.push(k.gfA+'x Brot glutenfrei (Abendessen)');
+  return L.join('\n');}
 /* ===== Zeichnen und Navigation ===== */
 const APPV='v2.0';
 const IC={heute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>',
@@ -376,15 +489,17 @@ function render(){
   let x=document.getElementById('shell');
   if(!x){x=document.createElement('div');x.id='shell';document.body.appendChild(x);}
   x.innerHTML=nav()+(v==='tisch'||v==='mehr'?'':`<button class="fab" data-a="add" aria-label="Hinzufügen">+</button>`)
-    +sheet()+(S.cal?calSheet():'')+(S.imp?impSheet():'')+(S.toast?`<div class="toast">${esc(S.toast)}</div>`:'')+(S.off?`<div class="st">${esc(S.off)}</div>`:'');
+    +sheet()+(S.cal?calSheet():'')+(S.imp?impSheet():'')+(S.conf?confSheet():'')+(S.such?suchSheet():'')+(S.auf?aufSheet():'')+(S.toast?`<div class="toast">${esc(S.toast)}${LOG.length&&!S.noUndo?`<button data-a="undo">↶ zurück</button>`:''}</div>`:'')+(S.off?`<div class="st">${esc(S.off)}</div>`:'');
   if(S.imp)impRefresh();
+  if(S.such)suchRefresh();
   if(S.toast){clearTimeout(rTimer);rTimer=setTimeout(()=>{S.toast='';render();},2200);}}
 const toast=t=>{S.toast=t;render();};
 
 /* Eingaben festhalten, ohne neu zu zeichnen */
 document.addEventListener('input',e=>{
   const t=e.target,f=t.dataset.f;
-  if(f&&t.dataset.v){const s=STAYS.find(x=>x.id===t.dataset.v);if(s){s[f]=t.value;if(f!=='name')fixStay(s);save();}return;}
+  if(f&&t.dataset.v){if(S.lock)return;const s=STAYS.find(x=>x.id===t.dataset.v);if(s){s[f]=t.value;if(f!=='name'&&f!=='zi')fixStay(s);save();}return;}
+  if(t.id==='suchtx'&&S.such){S.such.t=t.value;clearTimeout(window.__st);window.__st=setTimeout(suchRefresh,200);return;}
   if(t.id==='imptx'&&S.imp){S.imp.txt=t.value;clearTimeout(window.__it);window.__it=setTimeout(impRefresh,350);return;}
   if(t.id==='qtxt'&&S.sheet)S.sheet.txt=t.value;
   if(t.id==='qwho'&&S.sheet)S.sheet.who=t.value;
@@ -394,7 +509,7 @@ document.addEventListener('input',e=>{
 
 function fixStay(s){if(s.to<=s.from)s.to=addD(s.from,1);}
 /* ===== Ansicht: Heute ===== */
-const S={view:'heute',day:TODAY(),wk:satOf(TODAY()),tbl:null,sheet:null,nz:'info',toast:'',off:''};
+const S={lock:true,view:'heute',day:TODAY(),wk:satOf(TODAY()),tbl:null,sheet:null,nz:'info',toast:'',off:''};
 
 function dayStrip(){
   const t=TODAY();const days=[];for(let i=-1;i<=6;i++)days.push(addD(t,i));
@@ -409,11 +524,15 @@ function heute(){
   const al=infAt(d,['al']),un=infAt(d,['un']),an=infAt(d,['an']),wu=infAt(d,['wu']);
   const au=infAt(d,['au']),no=infAt(d,['no']);
   const sv=infAt(d,['ab','kr','ex']),lp=infAt(d,['lp']),mv=movesAt(d);
+  const dpM=depAt(addD(d,1)).filter(s=>!nextSeg(s));
+  const wk=[];for(let i=2;i<=6;i++){const dd=addD(d,i);
+    INFOS.filter(x=>(x.kind==='an'||x.kind==='au')&&x.day===dd&&!x.done).forEach(x=>wk.push(x));}
   const mo=addD(d,1);const anM=INFOS.filter(i=>i.kind==='an'&&i.day===mo),auM=INFOS.filter(i=>i.kind==='au'&&i.day===mo&&!i.done);
   const pax=here.reduce((a,s)=>a+(+s.pax||0),0);
   const offen=au.filter(x=>!x.done).length;
   const H=[];
   H.push(`<div class="hd"><h1>${d===t?'Heute':dLong(d)}</h1><span class="sub">${d===t?dLong(d):''}</span></div>`);
+  H.push(`<div class="row" style="margin-bottom:8px"><button class="btn sm" data-a="such">Suchen</button></div>`);
   H.push(dayStrip());
   H.push(`<div class="sum">
     <span class="chip go"><b>${here.length}</b> Tische · <b>${pax}</b> Gäste</span>
@@ -457,19 +576,47 @@ function heute(){
   if(ar.length)H.push(`<div class="card"><h2>Anreise<span class="cnt">${ar.reduce((a,s)=>a+(+s.pax||0),0)} Gäste</span></h2>
     ${ar.map(s=>`<div class="ln"><span class="tno">${sLbl(s)}</span><div class="lt">
       <div class="t1"><b>${s.pax} Gäste</b>${s.name?' · '+esc(s.name):''}</div>
-      <div class="t2">${roomOf(s.no)} · bis ${dLong(s.to)}</div></div></div>`).join('')}</div>`);
+      <div class="t2">${roomOf(s.no)}${s.zi?' · Zi. '+esc(s.zi):''} · bis ${dLong(s.to)}</div></div></div>`).join('')}</div>`);
   if(dp.length)H.push(`<div class="card"><h2>Abreise<span class="cnt">${dp.length} Tische</span></h2>
-    ${dp.map(s=>{const nx=STAYS.find(x=>x.no===s.no&&x.from===s.to);
+    ${dp.map(s=>{const nx=STAYS.find(x=>x.no===s.no&&x.from===s.to&&x!==s);
+      const bleibt=partiesAt(s.no,d).filter(x=>x!==s);
       return `<div class="ln"><span class="tno">${sLbl(s)}</span><div class="lt">
-      <div class="t1">${s.pax} Gäste reisen ab</div>
-      <div class="t2">${nx?'danach '+nx.pax+' neue Gäste':'Tisch danach frei'}</div></div></div>`;}).join('')}</div>`);
+      <div class="t1">${s.pax} Gäste reisen ab${s.name?' · '+esc(s.name):''}</div>
+      <div class="t2">${bleibt.length?bleibt.map(x=>esc(x.name||'Partie')+' bleibt ('+x.pax+')').join(', ')
+        :nx?'danach '+nx.pax+' neue Gäste':'Tisch danach frei'}</div></div></div>`;}).join('')}</div>`);
+  if(dpM.length)H.push(`<div class="card"><h2>Morgen Abreise<span class="cnt">${dpM.reduce((a,s)=>a+(+s.pax||0),0)} Gäste</span></h2>
+    <div class="gl">Heute Abend verabschieden · Frühstückszeit · Lunchpaket · Rechnung</div>
+    ${dpM.map(s=>`<div class="ln"><span class="tno">${sLbl(s)}</span><div class="lt">
+      <div class="t1"><b>${s.pax} Gäste</b>${s.name?' · '+esc(s.name):''}</div>
+      <div class="t2">${roomOf(s.no)}${s.zi?' · Zi. '+esc(s.zi):''}</div></div>
+      <button class="btn sm" data-a="qlp" data-v="${s.no}">Lunchpaket</button></div>`).join('')}</div>`);
+  if(wk.length)H.push(`<div class="card"><h2>Diese Woche vorbereiten<span class="cnt">${wk.length}</span></h2>
+    <div class="gl">Torte, Blumen, Flasche – rechtzeitig bestellen</div>
+    ${wk.sort((a,b)=>a.day<b.day?-1:1).map(i=>`<div class="ln"><span class="tno">${i.no}</span><div class="lt">
+      <div class="t1"><span class="tag ${i.kind}">${kLbl(i.kind).toUpperCase()}</span> ${esc(i.txt)}</div>
+      <div class="t2">${dLong(i.day)} · in ${Math.round((pd(i.day)-pd(d))/864e5)} Tagen</div></div></div>`).join('')}</div>`);
+  const aufD=AUFTAG(d)?d:AUFTAG(addD(d,1))?addD(d,1):null;
+  if(aufD){const k=aufCount(aufD);
+    H.push(`<div class="card"><h2>Aufstriche ${aufD===d?'heute':'morgen'}<span class="cnt">${dLong(aufD)}</span></h2>
+      <div class="row"><span class="chip go"><b>${k.norm}</b> normal</span>
+        ${k.alg?`<span class="chip al"><b>${k.alg}</b> Allergie</span>`:''}
+        <span class="chip"><b>${k.broetchen}</b> Brötchen</span>
+        ${k.gfF?`<span class="chip un"><b>${k.gfF}</b> glutenfrei</span>`:''}</div>
+      <button class="btn wide" data-a="auf" data-v="${aufD}" style="margin-top:10px">Zahlen für die Küche</button></div>`);}
+  const gfA=infAt(d,['al','un']).filter(i=>isGf(i)&&i.gf&&i.gf.a);
+  if(gfA.length)H.push(`<div class="card"><h2>Glutenfrei heute Abend<span class="cnt">${gfA.reduce((a,i)=>a+(+i.gf.a||0),0)} Brot</span></h2>
+    ${gfA.map(i=>`<div class="ln"><span class="tno">${i.no}</span><div class="lt">
+      <div class="t1"><b>${i.gf.a}× glutenfreies Brot</b>${i.who?' · '+esc(i.who):''}</div>
+      <div class="t2">${roomOf(i.no)} · Frühstück ${i.gf.f||0}×</div></div></div>`).join('')}</div>`);
   if(no.length)H.push(`<div class="card"><h2>Notizen zu Tischen</h2>${no.map(lnI).join('')}</div>`);
 
-  if(!ar.length&&!dp.length&&!al.length&&!un.length&&!an.length&&!wu.length&&!au.length&&!no.length&&!sv.length&&!lp.length&&!mv.length)
+  if(!ar.length&&!dp.length&&!al.length&&!un.length&&!an.length&&!wu.length&&!au.length&&!no.length&&!sv.length&&!lp.length&&!mv.length&&!dpM.length&&!wk.length)
     H.push(`<div class="card"><div class="empty">Für ${dNice(d)} ist nichts eingetragen.</div></div>`);
 
   H.push(`<div class="row" style="margin-top:4px">
-    <button class="btn wide" data-a="blatt">Tagesblatt kopieren</button></div>`);
+    <button class="btn" data-a="blatt">Tagesblatt kopieren</button>
+    <div class="spacer"></div>
+    ${[1,2,3].map(n=>`<button class="btn sm" data-a="stblatt" data-v="${n}" style="border-color:${scol(n)};color:${scol(n)}">${n===1?'I':n===2?'II':'III'}</button>`).join('')}</div>`);
   return H.join('');}
 /* ===== Ansicht: Woche – das Samstags-Eintragen ===== */
 function woche(){
@@ -478,39 +625,37 @@ function woche(){
   H.push(`<div class="row" style="margin-bottom:10px">
     <button class="btn sm" data-a="wk" data-v="${addD(a,-7)}">‹ davor</button>
     <button class="btn sm${a===satOf(TODAY())?' pri':''}" data-a="wk" data-v="${satOf(TODAY())}">diese Woche</button>
-    <button class="btn sm" data-a="wk" data-v="${addD(a,7)}">danach ›</button></div>`);
+    <button class="btn sm" data-a="wk" data-v="${addD(a,7)}">danach ›</button>
+    <div class="spacer"></div>${lockBtn()}</div>`);
   const inWk=STAYS.filter(s=>s.from<b&&s.to>a);
   const pax=inWk.reduce((x,s)=>x+(+s.pax||0),0);
   H.push(`<div class="sum"><span class="chip go"><b>${inWk.length}</b> Aufenthalte · <b>${pax}</b> Gäste</span>
     ${inWk.length?'':`<button class="chip" data-a="wcopy">Woche davor übernehmen</button>`}</div>`);
   H.push(`<div class="row" style="margin-bottom:8px">
     <button class="btn sm${S.wkOnly?' pri':''}" data-a="wonly">nur belegte</button>
-    <span class="gl">Anreise und Abreise stehen auf ${dShort(a)} – ${dShort(b)}; ändere nur, was abweicht.</span></div>`);
+    <span class="gl">${S.lock?'Gesperrt – zum Ändern oben das Schloss öffnen.':'Tippe auf das Datum, um An- und Abreise zu ändern.'}</span></div>`);
   H.push('<div class="wk">');
   ROOMS.forEach(([room,nos])=>{
     const vis=S.wkOnly?nos.filter(no=>inWk.some(x=>hasNo(x,no))):nos;
     if(!vis.length)return;
     H.push(`<div class="stube">${room}</div>`);
     vis.forEach(no=>{
-      const s=inWk.find(x=>x.no===no);
-      const m=!s&&inWk.find(x=>hasNo(x,no));
+      const ps=inWk.filter(x=>x.no===no);
+      const m=!ps.length&&inWk.find(x=>hasNo(x,no));
       if(m){H.push(`<div class="wrow min">
          <span class="tno">${no}</span><div class="gl">zusammen mit Tisch ${m.no}</div>
          <button class="btn sm" data-a="tbl" data-v="${m.no}">›</button></div>`);return;}
-      if(!s){H.push(`<div class="wrow min">
+      if(!ps.length){H.push(`<div class="wrow min">
          <span class="tno">${no}</span><div class="gl">frei</div>
-         <button class="plus" data-a="pax" data-v="${no}" data-n="1">+</button></div>`);return;}
+         ${S.lock?'':`<button class="plus" data-a="pax" data-v="${no}" data-n="1">+</button>`}</div>`);return;}
       const ni=infOf(no).length;
       H.push(`<div class="wrow has">
         <span class="tno">${no}</span>
-        <div class="gl">${s.name?esc(s.name):'belegt'}</div>
-        <div class="ctr">
-          <button data-a="pax" data-v="${no}" data-n="-1">−</button><b>${s.pax}</b>
-          <button data-a="pax" data-v="${no}" data-n="1">+</button></div>
+        <div class="gl">${ps.map(x=>esc(x.name||'belegt')).join(' + ')}</div>
+        <div class="ctr"><b>${ps.reduce((a,x)=>a+(+x.pax||0),0)}</b></div>
         <div class="wd">
-          <button class="btn sm" data-a="cal" data-v="${s.id}">${dShort(s.from)} – ${dShort(s.to)}</button>
-          <div class="spacer"></div>
-          <button class="btn sm" data-a="tbl" data-v="${no}">Infos${ni?' '+ni:''} ›</button></div>
+          <button class="btn sm" data-a="tbl" data-v="${no}">${ps.map(x=>dShort(x.from)+'–'+dShort(x.to)).join(' · ')}</button>
+          <div class="spacer"></div>${ni?`<span class="gl">${ni} Hinweise</span>`:''}</div>
       </div>`);});});
   H.push('</div>');
   return H.join('');}
@@ -519,48 +664,58 @@ function woche(){
 function tische(){
   const d=S.day,sel=S.sel||0;
   const H=[`<div class="hd"><h1>Tische</h1><span class="sub">${dNice(d)}</span></div>`,dayStrip(),stationen()];
-  ROOMS.forEach(([room,nos])=>{
-    const any=S.tOnly?nos.some(no=>stayAt(no,d)):true;if(!any)return;
+  H.push(`<div class="row" style="margin:12px 0 4px">
+    <button class="btn sm${S.stuben?' pri':''}" data-a="stuben">${S.stuben?'Stuben ausblenden':'alle Stuben zeigen'}</button>
+    ${S.stuben?`<button class="btn sm${S.tOnly?' pri':''}" data-a="tonly">${S.tOnly?'nur belegte':'alle Tische'}</button>`:''}
+    <button class="btn sm" data-a="such">Suchen</button>
+    <div class="spacer"></div>${lockBtn()}</div>`);
+  if(S.stuben)ROOMS.forEach(([room,nos])=>{
+    const any=S.tOnly?nos.some(no=>partiesAt(no,d).length):true;if(!any)return;
     H.push(`<div class="stube">${room}</div><div class="tgrid">`);
     nos.forEach(no=>{
-      const s=stayAt(no,d);if(S.tOnly&&!s)return;
-      const ii=infAt(d).filter(i=>i.no===no);
-      const ks=[...new Set(ii.map(i=>i.kind))];
-      const st=s?stOf(no,d):0;
-      H.push(`<button class="tb${s?' has':''}" style="${st?'border-color:'+scol(st)+';border-width:2px':''}"
+      const pp=partiesAt(no,d);if(S.tOnly&&!pp.length)return;
+      const px=pp.reduce((a,x)=>a+(+x.pax||0),0);
+      const ks=[...new Set(infAt(d).filter(i=>i.no===no).map(i=>i.kind))];
+      const st=px?stOf(no,d):0;
+      H.push(`<button class="tb${px?' has':''}" style="${st?'border-color:'+scol(st)+';border-width:2px':''}"
         data-a="${sel?'asg':'tbl'}" data-v="${no}">
-        <b>${no}</b><small>${s?s.pax+' Gäste':'frei'}</small>
+        <b>${no}</b><small>${px?px+' Gäste'+(pp.length>1?' · '+pp.length+' Partien':''):'frei'}</small>
         ${ks.length?`<span class="dots">${ks.map(k=>`<i class="i-${k}"></i>`).join('')}</span>`:''}</button>`);});
     H.push('</div>');});
-  H.push(`<button class="btn wide" data-a="tonly" style="margin-top:12px">${S.tOnly?'alle Tische zeigen':'nur belegte zeigen'}</button>`);
   return H.join('');}
 
 function tisch(){
   const no=S.tbl,d=S.day;const s=stayAt(no,d);const ii=infOf(no);
   const H=[`<div class="hd"><h1>Tisch ${no}</h1><span class="sub">${roomOf(no)}</span></div>`];
   H.push(`<div class="row" style="margin-bottom:10px"><button class="btn sm" data-a="back">‹ zurück</button>
-    <div class="spacer"></div><button class="btn sm pri" data-a="add" data-v="${no}">+ Hinweis</button></div>`);
-  H.push(`<div class="card"><h2>Aufenthalt</h2>${s?`
-    ${s.no!=no?`<div class="assign" style="margin-bottom:10px">Gehört zum Aufenthalt an Tisch ${s.no}</div>`:''}
-    <div class="row"><div class="ctr">
-      <button data-a="pax" data-v="${no}" data-n="-1">−</button><b>${s.pax}</b>
-      <button data-a="pax" data-v="${no}" data-n="1">+</button></div>
-      <div class="gl">Gäste</div></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" data-a="cal" data-v="${s.id}">${dLong(s.from)} – ${dLong(s.to)}</button>
-      <span class="gl">${Math.round((pd(s.to)-pd(s.from))/864e5)} Nächte</span></div>
-    <div class="row" style="margin-top:10px">
-      <input type="text" data-f="name" data-v="${s.id}" value="${esc(s.name||'')}" placeholder="Name (wenn du ihn weißt)"
-       style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)">
-      <button class="btn sm dang" data-a="sdel" data-v="${s.id}">Aufenthalt löschen</button></div>
-    <div class="row" style="margin-top:10px">
-      <span class="gl">${s.with&&s.with.length?'Zusammengelegt mit':'Einzeln'}</span>
-      ${(s.with||[]).map(w=>`<button class="btn sm pri" data-a="untie" data-v="${s.id}" data-n="${w}">${w} ✕</button>`).join('')}
-      <div class="spacer"></div><button class="btn sm" data-a="tieop" data-v="${s.id}">+ Tisch dazu</button></div>
-    ${prevSeg(s)?`<div class="assign" style="margin-top:10px">Vorher Tisch ${sLbl(prevSeg(s))} – Umzug zum Abendessen am ${dLong(s.from)}</div>`:''}
-    ${nextSeg(s)?`<div class="assign" style="margin-top:10px">Zieht am ${dLong(s.to)} zum Abendessen an Tisch ${sLbl(nextSeg(s))} – Frühstück noch hier</div>`:''}`
-    :`<div class="empty">Am ${dNice(d)} ist hier niemand.</div>
-      <button class="btn wide" data-a="pax" data-v="${no}" data-n="1" style="margin-top:8px">Gäste eintragen</button>`}</div>`);
+    <div class="spacer"></div>${lockBtn()}${stayAt(no,d)?`<button class="btn sm pri" data-a="add" data-v="${no}">+ Hinweis</button>`:''}</div>`);
+  const pp=partiesAt(no,d);
+  H.push(`<div class="card"><h2>Am Tisch${pp.length>1?`<span class="cnt">${pp.length} Partien · ${pp.reduce((a,x)=>a+(+x.pax||0),0)} Gäste</span>`:''}</h2>
+    ${pp.length?pp.map(s=>`<div class="pty">
+      <div class="row"><b>${esc(nmOf(s))}</b><div class="spacer"></div>
+        <span class="gl">${esc(paxTxt(s))}</span></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn sm" data-a="${S.lock?'none':'cal'}" data-v="${s.id}">${dShort(s.from)} – ${dShort(s.to)}</button>
+        ${s.zi?`<span class="gl">Zi. ${esc(s.zi)}</span>`:''}
+        <div class="spacer"></div>
+        ${S.lock?'':`<div class="ctr"><button data-a="spax" data-v="${s.id}" data-n="-1">−</button><b>${s.pax}</b>
+          <button data-a="spax" data-v="${s.id}" data-n="1">+</button></div>`}</div>
+      ${S.lock?'':`<div class="row" style="margin-top:6px">
+        <input type="text" data-f="name" data-v="${s.id}" value="${esc(s.name||'')}" placeholder="Name"
+         style="flex:1;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface)">
+        <input type="text" data-f="zi" data-v="${s.id}" value="${esc(s.zi||'')}" placeholder="Zimmer"
+         style="width:84px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface)">
+        <button class="btn sm dang" data-a="sdel" data-v="${s.id}">löschen</button></div>`}
+      ${prevSeg(s)?`<div class="assign" style="margin-top:8px">Vorher Tisch ${sLbl(prevSeg(s))} – Umzug zum Abendessen am ${dLong(s.from)}</div>`:''}
+      ${nextSeg(s)?`<div class="assign" style="margin-top:8px">Zieht am ${dLong(s.to)} zum Abendessen an Tisch ${sLbl(nextSeg(s))} – Frühstück noch hier</div>`:''}
+      </div>`).join('')
+     :`<div class="empty">Am ${dNice(d)} ist hier niemand.</div>`}
+    ${S.lock?'':`<div class="row" style="margin-top:10px">
+      ${pp.length?`<span class="gl">zusammengelegt:</span>
+        ${(pp[0].with||[]).map(w=>`<button class="btn sm pri" data-a="untie" data-v="${pp[0].id}" data-n="${w}">${w} ✕</button>`).join('')}
+        <button class="btn sm" data-a="tieop" data-v="${pp[0].id}">+ Tisch dazu</button>`:''}
+      <div class="spacer"></div>
+      <button class="btn sm" data-a="newp" data-v="${no}">+ Partie</button></div>`}</div>`);
   const sv=ii.filter(i=>isSv(i.kind));
   if(sv.length)H.push(`<div class="card"><h2>Service<span class="cnt">${sv.length}</span></h2>${sv.map(i=>`
     <div class="inf"><button class="ib" data-a="iopen" data-v="${i.id}">
@@ -632,6 +787,17 @@ function mehr(){
   H.push(`<div class="card"><h2>Aufräumen</h2>
     <div class="gl">Aufenthalte, die vor mehr als vier Wochen zu Ende waren, samt ihrer Hinweise entfernen.</div>
     <button class="btn sm dang" data-a="purge" style="margin-top:10px">Alte Wochen entfernen</button></div>`);
+  H.push(`<div class="card"><h2>Aufstriche</h2>
+    <div class="gl">Mittwoch und Samstag zum Frühstück. Je angefangene 4 Gäste ein Aufstrich,
+      Allergiker bekommen eigene.</div>
+    <button class="btn sm pri" data-a="auf" data-v="${AUFTAG(S.day)?S.day:(AUFTAG(addD(S.day,1))?addD(S.day,1):S.day)}"
+      style="margin-top:10px">Zahlen ansehen</button></div>`);
+  H.push(`<div class="card"><h2>Protokoll<span class="cnt">${LOG.length}</span></h2>
+    ${LOG.length?LOG.slice().reverse().slice(0,12).map((e,k)=>{const i=LOG.length-1-k;
+      return `<div class="inf"><button class="ib" data-a="logback" data-v="${i}">
+        <div class="it">${esc(e.label)}</div>
+        <div class="im">${new Date(e.at).toLocaleString('de-AT',{weekday:'short',hour:'2-digit',minute:'2-digit'})} · antippen stellt den Stand davor wieder her</div></button></div>`;}).join('')
+     :'<div class="empty">Noch keine Änderung in dieser Sitzung.</div>'}</div>`);
   H.push(`<div class="card"><h2>Zurücksetzen</h2>
     ${S.rst?`<div class="gl">Das kann nicht rückgängig gemacht werden. Vorher ein Backup speichern.</div>
       <div class="row" style="margin-top:10px"><button class="btn sm" data-a="rst" data-v="">Abbrechen</button>
@@ -657,6 +823,16 @@ function applyTheme(){const t=S.theme||'auto';
   if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
   try{localStorage.setItem('dk2_theme',t);localStorage.setItem('dk2_scol',JSON.stringify(S.scol||{}));}catch(e){}}
 /* ===== Eingabeblatt: in drei Schritten einen Hinweis setzen ===== */
+/* Tage des Aufenthalts zum Antippen, dazu ein freies Datum */
+function stayDays(no){const s=stayAt(no,S.day);if(!s)return[];
+  const days=[];let d=s.from;while(d<=s.to&&days.length<31){days.push(d);d=addD(d,1);}return days;}
+function dayPick(q){
+  const days=stayDays(q.no);if(!days.length)return'';
+  const d0=days.indexOf(q.day)>=0?q.day:(days.indexOf(S.day)>=0?S.day:days[0]);
+  return `<div class="gl">Nur Tage, an denen diese Gäste da sind</div>
+    <div class="dstrip" style="margin:4px 0 8px">${days.map(d=>
+      `<button class="dbtn${d===d0?' on':''}" data-a="qday" data-v="${d}"><b>${wdOf(d)}</b><small>${dShort(d)}</small></button>`).join('')}</div>`;}
+
 function sheet(){
   const q=S.sheet;if(!q)return'';
   if(q.t==='add'){
@@ -666,7 +842,8 @@ function sheet(){
       b=`<h3>Welcher Tisch?</h3>
        <input id="tsearch" type="number" inputmode="numeric" placeholder="Tischnummer eingeben">
        ${ROOMS.map(([r,ns])=>`<div class="stube">${r}</div><div class="tgrid">${ns.map(n=>{
-         const s=stayAt(n,S.day);return `<button class="tb${s?' has':''}" data-a="qno" data-v="${n}"><b>${n}</b><small>${s?s.pax+' G.':'frei'}</small></button>`;}).join('')}</div>`).join('')}`;
+         const s=stayAt(n,S.day);return `<button class="tb${s?' has':''}" ${s?`data-a="qno" data-v="${n}"`:'disabled style="opacity:.35"'}><b>${n}</b><small>${s?s.pax+' G.':'frei'}</small></button>`;}).join('')}</div>`).join('')}
+       <div class="gl">Nur belegte Tische. Trag zuerst die Gäste ein.</div>`;
     }else if(step===2){
       b=`<h3>Tisch ${q.no} – was?</h3><div class="pick">${KINDS.map(([k,l,h])=>
         `<button data-a="qkind" data-v="${k}"><span class="tag ${k}">${l.toUpperCase()}</span><div class="gl" style="margin-top:4px">${h}</div></button>`).join('')}</div>
@@ -683,19 +860,32 @@ function sheet(){
          <button data-a="qn" data-v="-1">−</button><b>${q.n?q.n:'alle'}</b>
          <button data-a="qn" data-v="1">+</button></div>
          <span class="gl">${q.n?'von '+max:'ganzer Tisch'}</span></div>
-       <input id="qday2" type="date" value="${q.day||S.day}">
+       ${dayPick(q)}
        <textarea id="qtxt" placeholder="Bemerkung (wenn nötig)">${esc(q.txt||'')}</textarea>
        ${K[3]?`<div class="assign">${K[3]}</div>`:''}
        <div class="row"><button class="btn" data-a="qback">‹ zurück</button><div class="spacer"></div>
          <button class="btn pri" data-a="qsvsave">Speichern</button></div>`;
     }else{
-      const K=KINDS.find(x=>x[0]===q.kind);
+      const K=KINDS.find(x=>x[0]===q.kind),sc=SCOPE[q.kind]||'free';
+      const list=q.kind==='al'?ALLERG:q.kind==='un'?UNVER:null;
+      const sel=q.sel||[];
       b=`<h3>Tisch ${q.no} · ${K[1]}</h3>
-       <textarea id="qtxt" placeholder="${K[2]}">${esc(q.txt||'')}</textarea>
+       ${list?`<div class="chips">${list.map(x=>`<button class="chip2${sel.indexOf(x)>=0?' on':''}"
+          data-a="qchip" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+       <textarea id="qtxt" placeholder="${list?'noch etwas dazu? (eigene Angabe)':K[2]}">${esc(q.txt||'')}</textarea>
        <input id="qwho" type="text" placeholder="Wer? (Dame, Herr, Kind … – wenn nötig)" value="${esc(q.who||'')}">
-       <div class="seg2"><button class="${q.when==='stay'?'on':''}" data-a="qwhen" data-v="stay">ganzer Aufenthalt</button>
-         <button class="${q.when==='day'?'on':''}" data-a="qwhen" data-v="day">nur ein Tag</button></div>
-       ${q.when==='day'?`<input id="qday" type="date" value="${q.day||S.day}">`:''}
+       ${sel.some(x=>/Gluten/i.test(x))?`<div class="card" style="margin:0"><h2>Glutenfrei – wie viel?</h2>
+         <div class="row"><span class="gl" style="flex:1">Brötchen Frühstück</span><div class="ctr">
+           <button data-a="qgf" data-v="f" data-n="-1">−</button><b>${(q.gf&&q.gf.f)||0}</b>
+           <button data-a="qgf" data-v="f" data-n="1">+</button></div></div>
+         <div class="row" style="margin-top:8px"><span class="gl" style="flex:1">Brot Abendessen</span><div class="ctr">
+           <button data-a="qgf" data-v="a" data-n="-1">−</button><b>${(q.gf&&q.gf.a)||0}</b>
+           <button data-a="qgf" data-v="a" data-n="1">+</button></div></div></div>`:''}
+       ${sc==='stay'?`<div class="assign">Gilt für den ganzen Aufenthalt.</div>`
+        :sc==='day'?dayPick(q)
+        :`<div class="seg2"><button class="${q.when==='stay'?'on':''}" data-a="qwhen" data-v="stay">ganzer Aufenthalt</button>
+            <button class="${q.when==='day'?'on':''}" data-a="qwhen" data-v="day">nur ein Tag</button></div>
+          ${q.when==='day'?dayPick(q):''}`}
        <div class="row"><button class="btn" data-a="qback">‹ zurück</button><div class="spacer"></div>
          <button class="btn pri" data-a="qsave">Speichern</button></div>`;}
     return `<div class="ov" data-a="close"><div class="sh" data-stop="1">${b}
@@ -754,6 +944,20 @@ function sheet(){
   return'';}
 
 /* Tagesblatt als Text fürs Weitergeben */
+function stBlattText(d,st){
+  const L=['Station '+(st===1?'I':st===2?'II':'III')+' · '+dLong(d)];
+  const r=staysAt(d).filter(s=>stOf(s.no,d)===st);
+  L.push(r.length+' Tische · '+r.reduce((a,s)=>a+(+s.pax||0),0)+' Gäste');
+  r.forEach(s=>{L.push('');
+    L.push(sLbl(s)+': '+s.pax+' Gäste'+(s.name?' · '+s.name:'')+(s.zi?' · Zi. '+s.zi:''));
+    if(s.from===d)L.push('   ANREISE heute');
+    if(s.to===d)L.push('   ABREISE heute');
+    if(nextSeg(s))L.push('   zieht heute Abend an Tisch '+sLbl(nextSeg(s)));
+    infAt(d).filter(i=>i.no==s.no||(s.with||[]).indexOf(+i.no)>=0).forEach(i=>{
+      L.push('   '+kLbl(i.kind)+': '+(isSv(i.kind)?svTxt(i):(i.who?i.who+' – ':'')+i.txt)
+        +(noteOf(i.kind)?' | '+noteOf(i.kind):''));});});
+  return L.join('\n');}
+
 function blattText(d){
   const L=[],ar=arrAt(d).filter(s=>!prevSeg(s)),dp=depAt(d).filter(s=>!nextSeg(s)),here=staysAt(d);
   L.push('Tagesblatt '+dLong(d));
@@ -770,6 +974,11 @@ function blattText(d){
   sec('Umzug (zum Abendessen)',movesAt(d),m=>sLbl(m.from)+' -> '+sLbl(m.to)+': '+m.to.pax+' Gäste'+(m.to.name?' ('+m.to.name+')':''));
   sec('Service',infAt(d,['ab','kr','ex']),i=>i.no+': '+kLbl(i.kind)+' – '+svTxt(i)+(noteOf(i.kind)?' | '+noteOf(i.kind):''));
   sec('Lunchpakete',infAt(d,['lp']),i=>i.no+': '+svTxt(i));
+  sec('Glutenfrei',infAt(d,['al','un']).filter(i=>isGf(i)&&i.gf),
+    i=>i.no+': Frühstück '+(i.gf.f||0)+'x, Abendessen '+(i.gf.a||0)+'x'+(i.who?' ('+i.who+')':''));
+  if(AUFTAG(d)){const k=aufCount(d);L.push('');L.push('AUFSTRICHE');
+    L.push('  '+k.norm+'x normal'+(k.alg?', '+k.alg+'x Allergie':''));
+    L.push('  '+k.broetchen+'x Brötchen'+(k.gfF?', '+k.gfF+'x glutenfrei':''));}
   return L.join('\n');}
 /* ===== Kalender: erster Tipp Anreise, zweiter Tipp Abreise ===== */
 function calSheet(){
@@ -827,6 +1036,20 @@ function parseCards(txt){
       const dd=parseDM((w[1]||'').replace(/[^0-9.]/g,''),sat);
       if(ns.length&&dd)movs.push({nos:ns,day:dd});else mbad=true;});
     if(mbad){bad.push(raw.trim());return;}
+    /* Hinweise hinter | */
+    let notes='';const ni=line.indexOf('|');
+    if(ni>=0){notes=line.slice(ni+1).trim();line=line.slice(0,ni).trim();}
+    /* Stammgast und geteilter Tisch */
+    let sg=false,sh=false;
+    line=line.replace(/^[*&\s]+/,m0=>{if(m0.indexOf('*')>=0)sg=true;if(m0.indexOf('&')>=0)sh=true;return '';});
+    /* Kinder in eckigen Klammern */
+    let kids='';line=line.replace(/\[([^\]]*)\]/,(m0,g)=>{kids=g.trim();return ' ';});
+    /* runde Klammern: zwei Buchstaben = Land, sonst Zimmer */
+    let zi='',land='';
+    line=line.replace(/\(([^)]*)\)/g,(m0,g)=>{const t=g.trim();
+      if(/^[A-Za-z]{2}$/.test(t)&&!land)land=t.toUpperCase();
+      else if(/^[0-9+,\s]+$/.test(t)&&!zi)zi=t.replace(/[,\s]+/g,'+');
+      return ' ';}).trim();
     const p=line.split(/\s+/);
     const nos=(p[0]||'').split('+').map(tno).filter(Boolean);
     const pax=+p[1];
@@ -845,13 +1068,13 @@ function parseCards(txt){
       if(m.day<=cur||m.day>=to)return;
       legs.push({nos:tn,from:cur,to:m.day});cur=m.day;tn=m.nos;});
     legs.push({nos:tn,from:cur,to:to});
-    ok.push({nos,pax,from,to,name,legs});});
+    ok.push({nos,pax,from,to,name,zi,land,kids,sg,sh,notes,legs});});
   return{ok,bad};}
 
 function impPv(){
   const q=S.imp;if(!q)return'';
   const r=parseCards(q.txt);
-  const mk=x=>`${x.legs.map(l=>l.nos.join(' + ')+' '+dShort(l.from)+'–'+dShort(l.to)).join('  →  ')} · ${x.pax} Gäste${x.name?' · '+esc(x.name):''}`;
+  const mk=x=>`${x.legs.map(l=>l.nos.join(' + ')+' '+dShort(l.from)+'–'+dShort(l.to)).join('  →  ')} · ${x.pax} Gäste${x.kids?' ('+esc(x.kids)+')':''}${x.name?' · '+(x.sg?'★ ':'')+esc(x.name):''}${x.land?' ('+esc(x.land)+')':''}${x.zi?' · Zi. '+esc(x.zi):''}${x.sh?' · teilt den Tisch':''}${x.notes?' · '+esc(x.notes):''}`;
   return `${r.ok.length?`<div class="card" style="margin:0"><h2>${r.ok.length} Karten erkannt</h2>
      ${r.ok.slice(0,14).map(x=>`<div class="gl" style="padding:3px 0;color:var(--ink)">${mk(x)}</div>`).join('')}
      ${r.ok.length>14?`<div class="gl">… und ${r.ok.length-14} weitere</div>`:''}</div>`:''}
@@ -870,15 +1093,13 @@ function impSheet(){
   const q=S.imp;if(!q)return'';
   return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
    <h3>Tischkarten einlesen</h3>
-   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen Von.-Bis. Name</b><br>
-     <code>50 4 12.12.-19.12. Mayer</code> · <code>20+21 7 12.12.-19.12. Fam. Huber</code><br>
+   <div class="gl">Eine Zeile je Karte: <b>Tisch Personen Von.-Bis. Name (Zimmer)</b><br>
+     <code>50 4 12.12.-19.12. Mayer (312)</code> · <code>20+21 7 12.12.-19.12. Huber (401+402)</code><br>
      Umzug: <code>31 4 12.12.-19.12. Huber &gt; 42 ab 14.12.</code> – ab dem Abendessen, Frühstück noch am alten Tisch.</div>
    <textarea id="imptx" rows="8" placeholder="50 4 12.12.-19.12. Mayer">${esc(q.txt||'')}</textarea>
    <div id="imppv">${impPv()}</div>
-   <div class="seg2"><button class="${q.mode!=='add'?'on':''}" data-a="impmode" data-v="rep">Zeitraum ersetzen</button>
-     <button class="${q.mode==='add'?'on':''}" data-a="impmode" data-v="add">dazu</button></div>
-   <div class="gl">${q.mode==='add'?'Bestehende Aufenthalte bleiben stehen.'
-     :'Alle Aufenthalte im Zeitraum der eingelesenen Karten werden vorher gelöscht.'}</div>
+   <div class="gl">Es wird nichts gelöscht. Karten, die auf einen schon belegten Tisch fallen,
+     werden einzeln nachgefragt.</div>
    <div class="row"><button class="btn sm" data-a="imppaste">aus Zwischenablage</button>
      ${q.txt?`<button class="btn sm" data-a="impclr">leeren</button>`:''}</div>
    <div class="row"><button class="btn" data-a="close">Abbrechen</button><div class="spacer"></div>
@@ -895,13 +1116,15 @@ AUSGABE
 - Danach höchstens eine kurze Liste der Karten, die du nicht lesen konntest.
 
 ZEILENFORMAT
-TISCH PERSONEN VON.-BIS. NAME
+TISCH PERSONEN VON.-BIS. NAME (ZIMMER)
 - TISCH: nur die Tischnummer, ohne Buchstaben. Steht auf der Karte "R6" oder "Tisch 6",
   schreib 6. Zusammengelegte Tische mit +, z. B. 20+21
 - PERSONEN: Zahl
 - VON.-BIS.: Anreise und Abreise als TT.MM.-TT.MM., ohne Jahr. Pflicht.
   Ohne Datum nimmt die App die Zeile nicht an.
-- NAME: Nachname wie auf der Karte, weglassen wenn keiner draufsteht.
+- NAME: Nachname wie in der Vorlage, weglassen wenn keiner dasteht.
+- (ZIMMER): Zimmernummer in runden Klammern, mehrere mit +, z. B. (312) oder (312+314).
+  Weglassen, wenn keine dasteht.
 
 UMZUG AUF EINEN ANDEREN TISCH
 Am Zeilenende mit >:
@@ -911,10 +1134,10 @@ das Frühstück am 14.12. noch an Tisch 31.
 Mehrere Umzüge: mehrere "> TISCH ab DATUM" hintereinander.
 
 BEISPIELE
-50 4 12.12.-19.12. Mayer
-20+21 7 12.12.-19.12. Fam. Huber
+50 4 12.12.-19.12. Mayer (312)
+20+21 7 12.12.-19.12. Fam. Huber (401+402)
 51 2 12.12.-15.12.
-31 4 11.12.-18.12. Gruber > 42 ab 13.12.
+31 4 11.12.-18.12. Gruber (218) > 42 ab 13.12.
 
 ZUSÄTZLICH ZUM CODEBLOCK
 Gib mir danach eine zweite Zeile: einen Link, mit dem ich alles mit einem Tipp
@@ -933,6 +1156,94 @@ REGELN
 - Zimmernummer nicht mit Tischnummer verwechseln: die Tischnummer steht groß auf der Karte.
 - Stehen auf einer Karte Allergien, Geburtstage oder Wünsche:
   nicht in den Code schreiben, sondern danach als eigene Liste "Tisch - was".`;
+
+/* ===== Karten, die auf einen belegten Tisch fallen ===== */
+const NKIND={al:'al',un:'un',an:'an',wu:'wu',au:'au',no:'no',ex:'ex',lp:'lp',kr:'kr',ab:'ab'};
+function putLegs(x,legs){const g=legs.length>1?uid('g'):undefined;
+  const made=[];
+  legs.forEach(l=>{const st={id:uid('s'),no:l.nos[0],from:l.from,to:l.to,pax:x.pax,name:x.name||'',
+    zi:x.zi||'',land:x.land||'',kids:x.kids||'',sg:!!x.sg,sh:!!x.sh,
+    with:l.nos.length>1?l.nos.slice(1):undefined,grp:g};
+    STAYS.push(st);made.push(st);});
+  /* Hinweise aus der Spalte SONSTIGES */
+  (x.notes||'').split(';').map(t=>t.trim()).filter(Boolean).forEach(t=>{
+    const m=/^([a-z]{2})\s*:\s*(.*)$/i.exec(t);if(!m)return;
+    const k=NKIND[m[1].toLowerCase()];if(!k)return;
+    let txt=m[2].trim(),day=null;
+    const dm=/^(\d{1,2}\.\d{1,2}\.?)\s+(.*)$/.exec(txt);
+    if(dm){const d=parseDM(dm[1],legs[0].from);if(d){day=d;txt=dm[2].trim();}}
+    if(!day&&(SCOPE[k]==='day'||isSv(k)))day=legs[0].from;
+    INFOS.push({id:uid('i'),no:legs[0].nos[0],kind:k,txt,who:'',day,
+      meal:isSv(k)?'a':undefined,n:isSv(k)?0:undefined,done:false,at:Date.now()});});
+  return made;}
+
+function confSheet(){
+  const c=S.conf;if(!c)return'';
+  const e=c.q[c.i];if(!e)return'';
+  const x=e.x,l=e.leg,hit=clash(l.nos,l.from,l.to)[0];
+  const extra=`<div class="row"><button class="btn sm" data-a="cfshare">Beide sitzen zusammen an diesem Tisch</button></div>`;
+  const head=`<h3>Belegt – Karte ${c.i+1} von ${c.q.length}</h3>
+    <div class="card" style="margin:0"><h2>Tisch ${l.nos.join(' + ')}</h2>
+     <div class="gl" style="color:var(--ink)">neu: ${dShort(l.from)}–${dShort(l.to)} · ${x.pax} Gäste${x.name?' · '+esc(x.name):''}</div>
+     <div class="gl" style="color:var(--al)">schon da: ${hit?dShort(hit.from)+'–'+dShort(hit.to)+' · '+hit.pax+' Gäste'+(hit.name?' · '+esc(hit.name):''):'—'}</div></div>`;
+  let b='';
+  if(!hit){b=`<div class="gl">Der Tisch ist jetzt frei.</div>
+    <div class="row"><button class="btn pri wide" data-a="cfwrite" data-v="plain">Eintragen</button></div>`;}
+  else if(c.step===1){
+    b=`${extra}<div class="row"><button class="btn dang" data-a="cfdrop">Karte verwerfen</button>
+       <div class="spacer"></div><button class="btn pri" data-a="cfkeep">Trotzdem eintragen</button></div>`;}
+  else if(c.step===2){
+    const canSplit=hit.to>l.from&&hit.to<l.to;
+    b=`<div class="pick">
+      <button data-a="cfmode" data-v="old">Alte Reservierung umziehen<div class="gl" style="margin-top:4px">${hit.no} bleibt bei den neuen Gästen</div></button>
+      <button data-a="cfmode" data-v="new">Neue ganz woanders hin<div class="gl" style="margin-top:4px">ein freier Tisch für ${dShort(l.from)}–${dShort(l.to)}</div></button>
+      ${canSplit?`<button data-a="cfmode" data-v="split">Neue erst woanders, dann hierher<div class="gl" style="margin-top:4px">bis ${dShort(hit.to)} woanders, danach Tisch ${l.nos[0]}</div></button>`:''}
+      </div>
+      <div class="row"><button class="btn" data-a="cfback">‹ zurück</button></div>`;}
+  else{
+    const m=c.mode;
+    const rg=m==='old'?[hit.from,hit.to]:m==='new'?[l.from,l.to]:[l.from,hit.to];
+    const skip=m==='old'?hit.id:null;
+    const frei=freeAt(rg[0],rg[1],skip).filter(n=>l.nos.indexOf(n)<0);
+    b=`<div class="gl">Freier Tisch für ${dShort(rg[0])}–${dShort(rg[1])}${m==='old'?' (alte Reservierung)':''}:</div>
+      ${frei.length?`<div class="tgrid">${frei.slice(0,60).map(n=>`<button class="tb" data-a="cfpick" data-v="${n}"><b>${n}</b><small>frei</small></button>`).join('')}</div>`
+       :`<div class="card" style="margin:0;border-color:var(--al)"><div class="gl" style="color:var(--al)">
+          Kein Tisch ist in dieser Zeit frei. Die alte Reservierung bleibt, diese Karte wird nicht eingetragen.</div></div>`}
+      <div class="row"><button class="btn" data-a="cfback">‹ zurück</button>
+      ${frei.length?'':'<div class="spacer"></div><button class="btn dang" data-a="cfdrop">Karte verwerfen</button>'}</div>`;}
+  return `<div class="ov"><div class="sh" data-stop="1">${head}${b}</div></div>`;}
+
+/* ===== Suche nach Name, Zimmer oder Tisch ===== */
+function suchHits(q){
+  const t=(q||'').trim().toLowerCase();if(t.length<1)return[];
+  const n=+t;
+  return STAYS.filter(s=>
+    (s.name&&s.name.toLowerCase().indexOf(t)>=0)
+    ||(s.zi&&String(s.zi).toLowerCase().indexOf(t)>=0)
+    ||(n&&(s.no===n||(s.with||[]).indexOf(n)>=0))
+  ).sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:a.no-b.no).slice(0,40);}
+
+function suchPv(){
+  const q=S.such;if(!q)return'';
+  const r=suchHits(q.t),t=TODAY();
+  if(!q.t)return `<div class="gl">Name, Zimmernummer oder Tischnummer eingeben.</div>`;
+  if(!r.length)return `<div class="gl">Nichts gefunden.</div>`;
+  return `<div class="card" style="margin:0"><h2>${r.length} Treffer</h2>${r.map(s=>{
+    const da=s.from<=t&&t<s.to;
+    return `<div class="ln"><span class="tno">${sLbl(s)}</span><div class="lt">
+      <div class="t1"><b>${esc(s.name||'ohne Name')}</b> · ${s.pax} Gäste${s.zi?' · Zi. '+esc(s.zi):''}</div>
+      <div class="t2">${roomOf(s.no)} · ${dShort(s.from)}–${dShort(s.to)}${da?' · heute da':''}</div></div>
+      <button class="btn sm" data-a="suchgo" data-v="${s.id}">öffnen</button></div>`;}).join('')}</div>`;}
+
+function suchRefresh(){const e=document.getElementById('suchpv');if(e)e.innerHTML=suchPv();}
+
+function suchSheet(){
+  const q=S.such;if(!q)return'';
+  return `<div class="ov" data-a="close"><div class="sh" data-stop="1">
+    <h3>Suchen</h3>
+    <input id="suchtx" type="text" inputmode="search" placeholder="Huber · 312 · 51" value="${esc(q.t||'')}">
+    <div id="suchpv">${suchPv()}</div>
+    <div class="row"><button class="btn" data-a="close">Schließen</button></div></div></div>`;}
 /* ===== Tippen ===== */
 document.addEventListener('click',e=>{
   const st=e.target.closest('[data-stop]');
@@ -943,13 +1254,33 @@ document.addEventListener('click',e=>{
   const a=b.dataset.a,v=b.dataset.v,n=+(b.dataset.n||0);
   act(a,v,n);},false);
 
+const LOCKED={pax:1,spax:1,newp:1,sdel:1,cal:1,calok:1,tie:1,untie:1,tieop:1,wcopy:1};
+const ANAME={pax:'Gästezahl',sdel:'Aufenthalt gelöscht',calok:'Zeitraum',tie:'Tische zusammengelegt',
+ untie:'Tische getrennt',asg:'Station',wcopy:'Woche übernommen',impok:'Tischkarten eingelesen',
+ qsave:'Hinweis',qsvsave:'Service',isave:'Hinweis geändert',idel:'Hinweis gelöscht',autog:'Aufgabe',
+ nzadd:'Notiz',nsave:'Notiz geändert',ndelok:'Notiz gelöscht',nseldel:'Notizen gelöscht',
+ rstok:'Zurückgesetzt',purge:'Alte Wochen entfernt',ndclr:'Notizdatum',nztog:'Notiz abgehakt'};
+function cfNext(wrote){const c=S.conf;if(!c)return;
+  c.i++;c.step=1;c.mode=null;
+  if(c.i>=c.q.length){const left=c.q.length;S.conf=null;save();
+    toast('Tischkarten fertig – '+left+' Fälle geprüft');return;}
+  save();render();}
+
 function act(a,v,n){
+ if(S.lock&&LOCKED[a]){toast('Erst das Schloss öffnen');return;}
+ S.lastAct=ANAME[a]||'Änderung';
  switch(a){
+  case'lock':S.lock=!S.lock;try{localStorage.setItem('dk2_lock',S.lock?'1':'0');}catch(e){}break;
+  case'undo':{if(!LOG.length){toast('Nichts zum Zurücknehmen');return;}
+    const l=LOG[LOG.length-1].label;if(logBack(LOG.length-1))toast('„'+l+'" zurückgenommen');return;}
+  case'logback':{const i=+v;const l=LOG[i]?LOG[i].label:'';
+    if(logBack(i))toast('Zurück vor „'+l+'"');return;}
   case'view':S.view=v;S.tbl=null;break;
   case'day':S.day=v;break;
   case'wk':S.wk=v;break;
   case'wonly':S.wkOnly=!S.wkOnly;break;
   case'tonly':S.tOnly=!S.tOnly;break;
+  case'stuben':S.stuben=!S.stuben;break;
   /* Stationen verteilen */
   case'sel':S.sel=(S.sel===+v)?0:+v;break;
   case'asg':{if(!S.sel){S.tbl=+v;S.view='tisch';break;}
@@ -980,28 +1311,60 @@ function act(a,v,n){
   /* Farben */
   /* Tischkarten */
   case'imp':S.imp={txt:'',mode:'rep'};break;
-  case'impmode':S.imp.mode=v;break;
   case'impclr':S.imp.txt='';break;
   case'imppaste':{if(!navigator.clipboard||!navigator.clipboard.readText){toast('Geht auf diesem Gerät nicht');return;}
     navigator.clipboard.readText().then(t=>{S.imp.txt=(t||'').trim();render();})
       .catch(()=>toast('Zwischenablage nicht freigegeben'));return;}
   case'impok':{const q=S.imp,r=parseCards(q.txt);
     if(!r.ok.length){toast('Keine Zeile mit Datum gefunden');return;}
-    let a=r.ok[0].from,b=r.ok[0].to;
-    r.ok.forEach(x=>{if(x.from<a)a=x.from;if(x.to>b)b=x.to;});
-    if(q.mode!=='add'){for(let i=STAYS.length-1;i>=0;i--){const st=STAYS[i];
-      if(st.from<b&&st.to>a)STAYS.splice(i,1);}}
-    r.ok.forEach(x=>{const g=x.legs.length>1?uid('g'):undefined;
-      x.legs.forEach(l=>STAYS.push({id:uid('s'),no:l.nos[0],from:l.from,to:l.to,pax:x.pax,name:x.name||'',
-        with:l.nos.length>1?l.nos.slice(1):undefined,grp:g}));});
-    S.imp=null;S.day=a<TODAY()?TODAY():a;S.wk=satOf(S.day);S.view='heute';
-    save();toast(r.ok.length+' Karten übernommen · '+dShort(a)+'–'+dShort(b));return;}
+    const pend=[];let n=0,a=null,b=null;
+    r.ok.forEach(x=>{const bad=x.sh?null:x.legs.find(l=>clash(l.nos,l.from,l.to).length);
+      if(bad){pend.push({x,leg:bad});return;}
+      putLegs(x,x.legs);n++;
+      if(!a||x.from<a)a=x.from;if(!b||x.to>b)b=x.to;});
+    S.imp=null;
+    if(n){S.day=a<TODAY()?TODAY():a;S.wk=satOf(S.day);S.view='heute';}
+    if(pend.length){S.conf={q:pend,i:0,step:1,mode:null};save();render();return;}
+    save();toast(n+' Karten übernommen · '+dShort(a)+'–'+dShort(b));return;}
+  case'cfdrop':cfNext();return;
+  case'cfkeep':S.conf.step=2;break;
+  case'cfshare':{const e=S.conf.q[S.conf.i];e.x.sh=true;putLegs(e.x,e.x.legs);cfNext(1);return;}
+  case'cfback':S.conf.step=S.conf.step>2?2:1;break;
+  case'cfmode':S.conf.mode=v;S.conf.step=3;break;
+  case'cfwrite':{const e=S.conf.q[S.conf.i];putLegs(e.x,e.x.legs);cfNext(1);return;}
+  case'cfpick':{const c=S.conf,e=c.q[c.i],x=e.x,l=e.leg,hit=clash(l.nos,l.from,l.to)[0];
+    const t=+v;
+    if(!hit){putLegs(x,x.legs);cfNext(1);return;}
+    if(c.mode==='old'){
+      if(clash([t],hit.from,hit.to,hit.id).length){toast('Tisch ist doch belegt');return;}
+      hit.no=t;delete hit.with;putLegs(x,x.legs);cfNext(1);return;}
+    if(c.mode==='new'){
+      if(clash([t],l.from,l.to).length){toast('Tisch ist doch belegt');return;}
+      const legs=x.legs.map(g=>g===l?{nos:[t],from:g.from,to:g.to}:g);
+      putLegs(x,legs);cfNext(1);return;}
+    if(c.mode==='split'){
+      if(clash([t],l.from,hit.to).length){toast('Tisch ist doch belegt');return;}
+      const legs=[];x.legs.forEach(g=>{if(g!==l){legs.push(g);return;}
+        legs.push({nos:[t],from:g.from,to:hit.to});
+        legs.push({nos:g.nos,from:hit.to,to:g.to});});
+      legs.sort((p,r2)=>p.from<r2.from?-1:1);
+      putLegs(x,legs);cfNext(1);return;}
+    return;}
   case'theme':S.theme=v;applyTheme();break;
   case'scolr':S.scol=null;applyTheme();break;
   case'back':S.view='tische';S.tbl=null;break;
   case'tbl':S.tbl=+v;S.view='tisch';break;
   case'nzc':S.nz=v;break;
-  case'close':if(S.cal)S.cal=null;else if(S.imp)S.imp=null;else S.sheet=null;break;
+  case'such':S.such={t:''};break;
+  case'auf':S.auf={d:v||S.day};break;
+  case'aufd':S.auf.d=v;break;
+  case'aufcopy':{const t=aufText(S.auf.d);
+    if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{});
+    S.auf=null;toast('Für die Küche kopiert');return;}
+  case'suchgo':{const st=STAYS.find(x=>x.id===v);if(!st)break;
+    S.such=null;S.view='tisch';S.tbl=st.no;
+    S.day=(st.from<=TODAY()&&TODAY()<st.to)?TODAY():st.from;S.wk=satOf(S.day);break;}
+  case'close':if(S.cal)S.cal=null;else if(S.auf)S.auf=null;else if(S.such)S.such=null;else if(S.imp)S.imp=null;else S.sheet=null;break;
 
   case'pax':{const no=+v;let s=stayAt(no,S.day);
     if(!s&&n>0){const a0=S.view==='woche'?S.wk:satOf(S.day),b0=addD(a0,7);
@@ -1016,6 +1379,11 @@ function act(a,v,n){
   case'untie':{const s0=STAYS.find(x=>x.id===v);if(!s0||!s0.with)break;
     s0.with=s0.with.filter(x=>x!==n);if(!s0.with.length)delete s0.with;
     if(S.tbl===n)S.tbl=s0.no;save();toast('Tisch '+n+' getrennt');return;}
+  case'spax':{const st=STAYS.find(x=>x.id===v);if(!st)break;st.pax=Math.max(1,(+st.pax||0)+n);break;}
+  case'none':return;
+  case'newp':{const no=+v,b0=partiesAt(no,S.day)[0];
+    STAYS.push({id:uid('s'),no,from:b0?b0.from:S.day,to:b0?b0.to:addD(S.day,1),pax:2,name:'',zi:'',sh:true});
+    save();toast('Partie angelegt');return;}
   case'sdel':{const i=STAYS.findIndex(x=>x.id===v);if(i>=0)STAYS.splice(i,1);S.view='tische';break;}
   case'wcopy':{const a0=S.wk,prev=addD(a0,-7);let c=0;
     STAYS.filter(s=>s.from===prev).forEach(s=>{if(stayAt(s.no,a0))return;
@@ -1024,20 +1392,34 @@ function act(a,v,n){
 
   case'add':S.sheet={t:'add',no:v?+v:null,kind:null,when:'stay',txt:'',who:'',day:S.day};break;
   case'qno':S.sheet.no=+v;break;
-  case'qkind':S.sheet.kind=v;S.sheet.when=(v==='an'||v==='au'||isSv(v))?'day':'stay';
+  case'qkind':S.sheet.kind=v;S.sheet.when=isSv(v)?'day':(SCOPE[v]==='stay'?'stay':'day');
+    S.sheet.sel=[];
     if(isSv(v)){S.sheet.meal=v==='lp'?'f':'a';S.sheet.n=v==='lp'?1:0;S.sheet.day=S.day;}break;
   case'qmeal':S.sheet.meal=v;break;
   case'qn':{const q=S.sheet;q.n=Math.max(0,(q.n||0)+ +v);break;}
-  case'qsvsave':{const q=S.sheet,d=(document.getElementById('qday2')||{}).value||S.day;
+  case'qsvsave':{const q=S.sheet,dd=stayDays(q.no),d=dd.indexOf(q.day)>=0?q.day:(dd[0]||S.day);
     INFOS.push({id:uid('i'),no:q.no,kind:q.kind,txt:((document.getElementById('qtxt')||{}).value||'').trim(),
       who:'',day:d,meal:q.meal||'a',n:q.n||0,done:false,at:Date.now()});
     S.sheet=null;save();toast(kLbl(q.kind)+' bei Tisch '+q.no+' notiert');return;}
   case'qwhen':S.sheet.when=v;break;
+  case'qday':S.sheet.day=v;break;
+  case'qchip':{const q=S.sheet;q.sel=q.sel||[];const i=q.sel.indexOf(v);
+    if(i<0)q.sel.push(v);else q.sel.splice(i,1);
+    if(q.sel.some(x=>/Gluten/i.test(x))&&!q.gf)q.gf={f:1,a:1};break;}
+  case'qgf':{const q=S.sheet;q.gf=q.gf||{f:0,a:0};q.gf[v]=Math.max(0,(+q.gf[v]||0)+n);break;}
   case'qback':{const q=S.sheet;if(q.kind)q.kind=null;else q.no=null;break;}
-  case'qsave':{const q=S.sheet,t=(document.getElementById('qtxt')||{}).value||'';
-    if(!t.trim()){toast('Text fehlt');return;}
-    const day=q.when==='day'?((document.getElementById('qday')||{}).value||S.day):null;
-    INFOS.push({id:uid('i'),no:q.no,kind:q.kind,txt:t.trim(),who:((document.getElementById('qwho')||{}).value||'').trim(),day,done:false,at:Date.now()});
+  case'qsave':{const q=S.sheet,t=((document.getElementById('qtxt')||{}).value||'').trim();
+    const sel=(q.sel||[]).join(', ');
+    const txt=sel?(t?sel+' · '+t:sel):t;
+    if(!txt){toast(q.kind==='al'||q.kind==='un'?'Nichts ausgewählt':'Text fehlt');return;}
+    const sc=SCOPE[q.kind]||'free';
+    const dd=stayDays(q.no);
+    if(!dd.length){toast('An diesem Tisch ist niemand eingetragen');return;}
+    const day=sc==='stay'?null:(sc==='day'||q.when==='day')
+      ?(dd.indexOf(q.day)>=0?q.day:(dd.indexOf(S.day)>=0?S.day:dd[0])):null;
+    INFOS.push({id:uid('i'),no:q.no,kind:q.kind,txt,who:((document.getElementById('qwho')||{}).value||'').trim(),
+      day,gf:(q.sel||[]).some(x=>/Gluten/i.test(x))?{f:(q.gf&&+q.gf.f)||0,a:(q.gf&&+q.gf.a)||0}:undefined,
+      done:false,at:Date.now()});
     S.sheet=null;save();toast(kLbl(q.kind)+' bei Tisch '+q.no+' gespeichert');return;}
 
   case'iopen':S.sheet={t:'inf',id:v,del:false};break;
@@ -1069,6 +1451,8 @@ function act(a,v,n){
   case'ndelok':{const i=NOTES.findIndex(y=>y.id===S.sheet.id);if(i>=0)NOTES.splice(i,1);S.sheet=null;save();toast('Gelöscht');return;}
 
   case'vorl':S.sheet={t:'vorl',txt:VORLAGE};break;
+  case'stblatt':S.sheet={t:'blatt',txt:stBlattText(S.day,+v)};break;
+  case'qlp':S.sheet={t:'add',no:+v,kind:'lp',when:'day',txt:'',who:'',day:S.day,meal:'f',n:1,sel:[]};break;
   case'blatt':S.sheet={t:'blatt',txt:blattText(S.day)};break;
   case'blcopy':{const t=document.getElementById('bltx');
     try{t.select();document.execCommand('copy');}catch(e){}
@@ -1118,9 +1502,27 @@ const fill=(o,n)=>{if(Array.isArray(o)){o.length=0;if(Array.isArray(n))n.forEach
   else{Object.keys(o).forEach(k=>delete o[k]);if(n&&typeof n==='object')Object.assign(o,n);}};
 
 let refs={},sent={},ready={},applying=false,sT=null,online=false;
+/* ===== Protokoll: jeder Stand vor einer Änderung ===== */
+const LOG=[];let LAST=null;
+const ALLD=()=>({stays:STAYS,infos:INFOS,notes:NOTES,assign:ASSIGN});
+function logSave(){try{localStorage.setItem('dk2_log',JSON.stringify(LOG.slice(-12)));}catch(e){}}
+function logLoad(){try{const a=JSON.parse(localStorage.getItem('dk2_log')||'[]');
+  if(Array.isArray(a))a.forEach(x=>LOG.push(x));}catch(e){}}
+function logPush(label){const cur=ser(ALLD());
+  if(LAST===null){LAST=cur;return;}
+  if(cur===LAST)return;
+  LOG.push({at:Date.now(),label:label||'Änderung',prev:LAST});
+  while(LOG.length>12)LOG.shift();
+  LAST=cur;logSave();}
+function logBack(i){const e=LOG[i];if(!e)return false;
+  let o=null;try{o=JSON.parse(e.prev);}catch(err){return false;}
+  fill(STAYS,o.stays);fill(INFOS,o.infos);fill(NOTES,o.notes);fill(ASSIGN,o.assign||{});
+  LOG.length=i;LAST=ser(ALLD());logSave();lsave();
+  if(sT)clearTimeout(sT);sT=setTimeout(pushAll,300);return true;}
 function lsave(){try{localStorage.setItem('dk2',JSON.stringify({stays:STAYS,infos:INFOS,notes:NOTES,assign:ASSIGN}));}catch(e){}}
 function lload(){try{const o=JSON.parse(localStorage.getItem('dk2')||'null');
   if(o){fill(STAYS,o.stays);fill(INFOS,o.infos);fill(NOTES,o.notes);fill(ASSIGN,o.assign||{});}
+  S.lock=localStorage.getItem('dk2_lock')!=='0';
   S.theme=localStorage.getItem('dk2_theme')||'auto';
   S.scol=JSON.parse(localStorage.getItem('dk2_scol')||'null');applyTheme();}catch(e){}}
 function pushAll(){if(applying)return;sT=null;
@@ -1128,7 +1530,7 @@ function pushAll(){if(applying)return;sT=null;
     if(raw===sent[k])return;sent[k]=raw;
     refs[k].set(JSON.parse(raw)).then(()=>{if(S.off){S.off='';render();}})
       .catch(err=>{sent[k]=null;S.off='nicht gespeichert';render();});});}
-function save(){lsave();if(!refs.stays)return;if(sT)clearTimeout(sT);sT=setTimeout(pushAll,700);}
+function save(){logPush(S.lastAct);lsave();if(!refs.stays)return;if(sT)clearTimeout(sT);sT=setTimeout(pushAll,700);}
 
 function supaRefs(){
   const T='ok_state',subs={};
@@ -1174,7 +1576,7 @@ function linkImport(){
   if(t)S.imp={txt:t,mode:'rep'};}
 
 async function start(){
-  lload();linkImport();render();
+  lload();logLoad();linkImport();render();
   let mk=null;
   try{const c=window.claude&&window.claude.use?await window.claude.use('db'):null;
     if(c)mk=k=>({sub(cb,err){c.doc('v2/'+k).onSnapshot(s=>{if(!(s.metadata&&s.metadata.fromCache))cb(s.exists?s.data():null);},err);},
